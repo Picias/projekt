@@ -71,7 +71,7 @@ export const GLOS_INFO: Record<
     pasek: "bg-amber-300",
   },
   NIEOBECNY: {
-    label: "Nieobecny",
+    label: "Bez głosu",
     badge: "bg-white/10 text-white/55 ring-white/15",
     akcent: "text-white/55",
     pasek: "bg-white/25",

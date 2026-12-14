@@ -1,3 +1,4 @@
+import { SejmTabs } from "@/components/bottom-nav";
 import BackButton from "@/components/back-button";
 import ObradyCalendar from "@/components/obrady-calendar";
 import ObradyLive from "@/components/obrady-live";
@@ -16,7 +17,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function ObradyPage() {
+export default async function ObradyPage({searchParams}:{searchParams:Promise<{date?:string}>}) {
+  const {date}=await searchParams;
   const today = todayIso();
   const [proceedings, current, videos] = await Promise.all([
     fetchProceedings(),
@@ -24,19 +26,19 @@ export default async function ObradyPage() {
     fetchTodayVideos(),
   ]);
 
-  const live = isLiveSitting(current, today);
+  const live = isLiveSitting(current, today) && Boolean(pickPlenaryVideo(videos));
   const sittingDays = toSittingDays(proceedings);
-  const initialDate = pickInitialCalendarDate(today, sittingDays);
+  const initialDate = date&&sittingDays.some(d=>d.date===date)?date:pickInitialCalendarDate(today, sittingDays);
   const selectedProceeding = findProceedingForDate(proceedings, initialDate);
   const plenary = live ? pickPlenaryVideo(videos) : null;
   const currentAffairsTekst = live ? current?.currentAffairs ?? null : null;
 
   return (
     <div className="flex flex-col gap-8 px-5 py-5">
-      <BackButton />
+      <BackButton /><SejmTabs/>
 
       <header>
-        <h1 className="text-3xl font-bold leading-tight">Obrady</h1>
+        <h1 className="text-3xl font-bold leading-tight">Obrady Sejmu</h1>
         <p className="mt-2 text-sm leading-relaxed text-white/60">
           Kalendarz posiedzeń Sejmu RP i porządek obrad. W dni plenarne — transmisja na
           żywo.

@@ -92,7 +92,7 @@ export function ImpactChips({
     return null;
   }
 
-  const wallet = getWalletImpact(areas);
+  const wallet = getWalletImpact(source);
 
   return (
     <ul
@@ -230,7 +230,7 @@ export default function ImpactMeter({
             <Hourglass size={20} aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white/75">Kiedy Cię dotknie</p>
+            <p className="text-sm font-semibold text-white/75">Etap prac</p>
             <div className="mt-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="text-base font-semibold text-white">{proximity.label}</span>

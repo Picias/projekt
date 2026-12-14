@@ -324,6 +324,7 @@ export function formatVoteLabel(vote: string): string {
       return "WSTRZYMAŁ SIĘ";
     case "ABSENT":
       return "NIEOBECNY";
+    case "NO_VOTE": return "NIE GŁOSOWAŁ";
     case "PRESENT":
       return "OBECNY";
     default:

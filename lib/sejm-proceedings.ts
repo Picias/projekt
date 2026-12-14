@@ -1,3 +1,4 @@
+import { isBroadcast } from "./civic";
 import { htmlToPlainText, sanitizeSejmHtml } from "@/lib/sejm-document";
 import { fetchSejmJson, SEJM_API_BASE, SEJM_TERM } from "@/lib/sejm-api";
 import { todayIso } from "@/lib/posiedzenia";
@@ -135,7 +136,7 @@ export function pickPlenaryVideo(videos: SejmTodayVideo[]): SejmTodayVideo | nul
       /posiedzenie sejmu/i.test(video.title ?? ""),
   );
 
-  return plenary[0] ?? null;
+  return plenary.find(v=>isBroadcast(v)) ?? null;
 }
 
 export function sejmRichHtml(value: string | null | undefined): string | null {

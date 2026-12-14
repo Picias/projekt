@@ -1,0 +1,2 @@
+import {Notices} from "@/components/personal";
+export default function Page(){return <div className="page"><h1>Powiadomienia</h1><p className="muted">Ostatnio wykryte zmiany i aktualny stan obserwowanych spraw na tym urządzeniu.</p><Notices/></div>}

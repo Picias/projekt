@@ -5,8 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:webpack": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:smoke": "node tests/smoke.mjs",
+    "test": "node --import tsx --test tests/civic.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

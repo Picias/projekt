@@ -1,3 +1,8 @@
+import Link from "next/link";
+import {VotingHall} from "@/components/voting-hall";
+import {votingThreshold,voteKind,validTally} from "@/lib/civic";
+import {Save} from "@/components/actions";
+import {sejm} from "@/lib/groups";
 import { notFound } from "next/navigation";
 import BackButton from "@/components/back-button";
 import { getClubTheme } from "@/lib/club-colors";
@@ -68,7 +73,7 @@ function VoteStack({
     <div
       className={`flex overflow-hidden rounded-full bg-white/10 ${size === "lg" ? "h-3.5" : "h-2.5"}`}
       role="img"
-      aria-label={`Za ${yes}, przeciw ${no}, wstrzymało się ${abstain}, nieobecnych ${absent}`}
+      aria-label={`Za ${yes}, przeciw ${no}, wstrzymało się ${abstain}, bez głosu ${absent}`}
     >
       {segments.map((segment) => (
         <div
@@ -96,7 +101,7 @@ function TotalsGrid({
     { key: "ZA", value: yes, info: GLOS_INFO.ZA },
     { key: "PRZECIW", value: no, info: GLOS_INFO.PRZECIW },
     { key: "WSTRZYMAŁO SIĘ", value: abstain, info: GLOS_INFO.WSTRZYMAL_SIE },
-    { key: "NIEOBECNI", value: absent, info: GLOS_INFO.NIEOBECNY },
+    { key: "BEZ GŁOSU", value: absent, info: GLOS_INFO.NIEOBECNY },
   ] as const;
 
   return (
@@ -122,7 +127,7 @@ function ClubRow({ row }: { row: ClubVoteTally }) {
     row.yes > 0 ? `${row.yes} Za` : null,
     row.no > 0 ? `${row.no} Przeciw` : null,
     row.abstain > 0 ? `${row.abstain} Wstrzymało się` : null,
-    row.absent > 0 ? `${row.absent} Nieobecnych` : null,
+    row.absent > 0 ? `${row.absent} bez głosu` : null,
   ].filter(Boolean);
 
   return (
@@ -160,7 +165,7 @@ function OutcomeBanner({
   if (outcome.outcome === "rejected") {
     return (
       <p className="rounded-2xl bg-red-500/15 px-4 py-3 text-center text-lg font-bold tracking-wide text-red-300 ring-1 ring-red-400/30">
-        ODRZUCONO
+        NIE PRZYJĘTO
       </p>
     );
   }
@@ -193,7 +198,22 @@ function VotingBody({
   votingNumber: number;
   details: VotingDetails;
 }) {
-  const yes = details.yes ?? 0;
+  if(!validTally(details) || details.yes == null){
+    const choices = details.votingOptions ?? [];
+    return <section className="panel stack"><h1>{details.topic||details.title||"Głosowanie"}</h1>
+      {choices.length ? <>
+        <h2>Głosowanie na listę</h2>
+        <ol className="stack">{choices.map((item, index) =>
+          <li key={index} className="flex items-start gap-4 justify-between border-b border-white/10 pb-3">
+            <div><b>{item.option || "Opcja " + (item.optionIndex ?? index+1)}</b>
+              {item.description && <p className="muted">{item.description}</p>}</div>
+            <strong className="shrink-0">{item.votes ?? "—"}</strong>
+          </li>)}</ol>
+        <p className="muted">Liczba głosów przy każdej opcji. Rozstrzygnięcie sprawdzisz w protokole.</p>
+      </> : <p>Brak spójnych danych o głosach za, przeciw i wstrzymujących się.</p>}
+      <a className="link" href={sejm+"/votings/"+sitting+"/"+votingNumber+"/pdf"}>Zobacz oficjalny wynik ↗</a></section>
+  }
+  const yes = details.yes;
   const no = details.no ?? 0;
   const abstain = details.abstain ?? 0;
   const clubs = tallyVotesByClub(details.votes ?? []);
@@ -222,11 +242,20 @@ function VotingBody({
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
           Wynik Sejmu
         </h2>
+        <p>{voteKind({tytul:details.title||"",temat:details.topic||details.description||null})}</p>
         <OutcomeBanner outcome={outcome} />
-        <VoteStack yes={yes} no={no} abstain={abstain} absent={absent} size="lg" />
-        <TotalsGrid yes={yes} no={no} abstain={abstain} absent={absent} />
+        {votingThreshold(details)!=null && <p className="muted">Próg przyjęcia · {votingThreshold(details)} głosów za</p>}
+        <p className="muted">Wynik dotyczy przedmiotu tego głosowania. Głos za odrzuceniem projektu oznacza poparcie jego odrzucenia.</p>
+        {details.notParticipating == null && (details.votes?.length ?? 0) < 460
+          ? <p>Za {yes} · Przeciw {no} · Wstrzymało się {abstain} · Brak danych o niegłosujących</p>
+          : <><VoteStack yes={yes} no={no} abstain={abstain} absent={absent} size="lg" />
+            <TotalsGrid yes={yes} no={no} abstain={abstain} absent={absent} /></>}
+        {details.votes?.length && details.votes.length < yes+no+abstain+absent
+          ? <p className="muted">Lista imienna jest niepełna. Sala i kluby obejmują tylko dostępne wpisy.</p> : null}
       </section>
 
+      <div className="hrow"><Save item={{title:heading,href:"/glosowania/"+sitting+"/"+votingNumber,subtitle:"Głosowanie "+sitting+"/"+votingNumber}}/><a className="link" href={sejm+"/votings/"+sitting+"/"+votingNumber+"/pdf"} target="_blank" rel="noreferrer">Oficjalny wynik ↗</a></div>
+      {details.votes?.length && details.kind!=="ON_LIST" ? <VotingHall votes={details.votes}/> : null}
       <section className="flex flex-col gap-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
           Rozkład na kluby
@@ -265,12 +294,15 @@ export default async function GlosowanieSzczegolyPage({
   }
 
   if (result.status === "error") {
-    return <FetchError message={result.message} />;
+    return <FetchError message="Dane głosowania są chwilowo niedostępne. Spróbuj ponownie później." />;
   }
 
   return (
     <div className="flex flex-col gap-6 px-5 py-5">
-      <BackButton />
+      <div className="hrow justify-between">
+        <BackButton />
+        <Link className="link" href={"/glosowania?s="+sitting}>Posiedzenie {sitting} · wszystkie głosowania →</Link>
+      </div>
       <VotingBody
         sitting={result.details.sitting ?? sitting}
         votingNumber={result.details.votingNumber ?? votingNumber}

@@ -35,7 +35,7 @@ function SectionHeader() {
       <div className="flex items-center gap-2">
         <Flame size={20} className="text-amber-300" aria-hidden />
         <h2 id="gorace-projekty" className="text-lg font-bold">
-          Czym żyje Polska
+          Popularne w SejmON
         </h2>
       </div>
       <Link
@@ -73,7 +73,7 @@ export default async function HotUstawy() {
       <SectionHeader />
 
       <p className="mt-1 text-sm text-white/70">
-        Projekty, które obserwuje teraz najwięcej obywateli.
+        Najczęściej obserwowane projekty w aplikacji.
       </p>
 
       <div className="mt-3 flex flex-col gap-3">

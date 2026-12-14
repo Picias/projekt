@@ -55,7 +55,7 @@ function score(ustawa: DecyzjaDniaUstawa): number {
 }
 
 function pickBest(ustawy: DecyzjaDniaUstawa[]): DecyzjaDniaUstawa | null {
-  return [...ustawy].sort((a, b) => score(b) - score(a))[0] ?? null;
+  return ustawy.filter(u=>!["wycofana","odrzucona","zakończona","opublikowana","nieznany"].includes(u.etap_legislacyjny)).sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
 /**

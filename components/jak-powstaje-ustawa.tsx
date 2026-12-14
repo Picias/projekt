@@ -8,10 +8,10 @@ const PLAIN_STEPS: Record<StageKey, string> = {
   komisje:
     "Mniejsze grupy posłów (komisje) czytają projekt, słuchają ekspertów i poprawiają szczegóły.",
   sejm: "Wszyscy posłowie dyskutują na sali i głosują. Większość decyduje, czy ustawa przechodzi dalej.",
-  senat: "Senatorowie mają 30 dni, by przyjąć ustawę, poprawić ją albo odrzucić.",
+  senat: "Senatorowie zwykle mają 30 dni, by przyjąć ustawę, poprawić ją albo odrzucić.",
   prezydent: "Prezydent podpisuje ustawę, kieruje ją do Trybunału albo ją wetuje.",
   opublikowana:
-    "Ustawa trafia do Dziennika Ustaw i zaczyna obowiązywać — zwykle po kilku tygodniach.",
+    "Ustawa trafia do Dziennika Ustaw. Datę wejścia w życie określają jej przepisy.",
 };
 
 export default function JakPowstajeUstawa() {

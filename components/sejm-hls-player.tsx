@@ -15,7 +15,7 @@ const PLAYBACK_TIMEOUT_MS = 12_000;
 export default function SejmHlsPlayer({ src, title, className, onError }: SejmHlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  useEffect(()=>{onErrorRef.current = onError},[onError]);
 
   useEffect(() => {
     const video = videoRef.current;

@@ -1,3 +1,6 @@
+import Link from "next/link";
+import {fetchSejmJson, SEJM_API_BASE, SEJM_TERM} from "@/lib/sejm-api";
+import {ClubHistory} from "@/components/club-history";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import {
@@ -119,8 +122,7 @@ function AnalyticsSkeleton() {
 async function MpAnalytics({ posel }: { posel: PoselProfil }) {
   const theme = getClubTheme(posel.partia);
 
-  try {
-    const bundle = await fetchMpProfileBundleFromDb(posel.id, posel.partia);
+  const [bundle,contact] = await Promise.all([fetchMpProfileBundleFromDb(posel.id, posel.partia).catch(()=>null),fetchSejmJson<{email?:string}>(SEJM_API_BASE+"/sejm/term"+SEJM_TERM+"/MP/"+posel.id,{revalidate:86400,timeoutMs:4000})]);
     const votes = (bundle?.stats.recentVotes ?? []).filter((vote) => !isFormalVote(vote));
     const interpellations = bundle?.interpellations ?? [];
     const sittings = [...new Set(votes.map((vote) => vote.sitting).filter(Boolean))].sort(
@@ -139,7 +141,8 @@ async function MpAnalytics({ posel }: { posel: PoselProfil }) {
         votesSimulated={false}
         interpellations={interpellations}
         interpellationsHasMore={(bundle?.interpellationsTotal ?? 0) > interpellations.length}
-        email={null}
+        club={bundle?.club} refreshed={bundle?.refreshed}
+        email={contact?.email??null}
         share={{
           name: posel.imie_nazwisko,
           photoUrl: posel.zdjecie_url,
@@ -147,28 +150,6 @@ async function MpAnalytics({ posel }: { posel: PoselProfil }) {
         }}
       />
     );
-  } catch {
-    return (
-      <MpProfileDashboard
-        poselId={posel.id}
-        interpellationCount={null}
-        interpellationsApproximate={false}
-        attendancePercent={null}
-        clubTheme={theme}
-        votes={[]}
-        sittings={[]}
-        votesSimulated={false}
-        interpellations={[]}
-        interpellationsHasMore={false}
-        email={null}
-        share={{
-          name: posel.imie_nazwisko,
-          photoUrl: posel.zdjecie_url,
-          club: posel.partia,
-        }}
-      />
-    );
-  }
 }
 
 export default async function PoselPage({ params }: PoselPageProps) {
@@ -187,7 +168,7 @@ export default async function PoselPage({ params }: PoselPageProps) {
     const message =
       error instanceof Error ? error.message : "Nie udało się odczytać profilu z bazy.";
 
-    return <ProfileFetchError message={message} />;
+    return <ProfileFetchError message={message ? "Spróbuj odświeżyć stronę za chwilę." : ""} />;
   }
 
   if (!posel) {
@@ -219,13 +200,7 @@ export default async function PoselPage({ params }: PoselPageProps) {
           className={`pointer-events-none absolute -right-16 -top-16 size-48 rounded-full blur-3xl ${theme.bg}`}
         />
 
-        <WatchMpButton
-          poselId={posel.id}
-          poselName={posel.imie_nazwisko}
-          className="absolute right-4 top-4 z-10"
-        />
-
-        <div className="relative flex items-start gap-4 pr-28">
+        <div className="relative flex items-center gap-4">
           <MpProfilePhoto
             name={posel.imie_nazwisko}
             photoUrl={posel.zdjecie_url}
@@ -263,6 +238,7 @@ export default async function PoselPage({ params }: PoselPageProps) {
           </div>
         </div>
 
+        <div className="relative hrow mt-4"><WatchMpButton poselId={posel.id} poselName={posel.imie_nazwisko}/><Link className="action" href={"/porownaj?id="+posel.id}>Porównaj</Link></div>
         <div className="relative mt-5 flex flex-col gap-2 border-t border-white/10 pt-4">
           {ageLine ? <HeroMeta icon={Cake}>{ageLine}</HeroMeta> : null}
           {posel.zawod ? <HeroMeta icon={Briefcase}>{posel.zawod}</HeroMeta> : null}
@@ -272,6 +248,7 @@ export default async function PoselPage({ params }: PoselPageProps) {
         </div>
       </section>
 
+      <ClubHistory id={posel.id}/>
       <Suspense fallback={<AnalyticsSkeleton />}>
         <MpAnalytics posel={posel} />
       </Suspense>

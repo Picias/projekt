@@ -1,10 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import {recentParticipation} from "@/lib/comparison";
 import { useEffect, useRef, useState } from "react";
-import MpActivityTiles, {
-  ATTENDANCE_PLACEHOLDER,
-  CLUB_LOYALTY_PLACEHOLDER,
-} from "@/components/mp-activity-tiles";
+import MpActivityTiles from "@/components/mp-activity-tiles";
 import { ShareButton } from "@/components/ShareCardGenerator";
 import MpProfileTabs, {
   type MpProfileTabId,
@@ -19,6 +18,8 @@ type MpProfileDashboardProps = {
   interpellationCount: number | null;
   interpellationsApproximate: boolean;
   attendancePercent: number | null;
+  club?: {rate:number|null;total:number};
+  refreshed?: string | null;
   clubTheme: ClubTheme;
   votes: MpVote[];
   sittings?: number[];
@@ -38,6 +39,7 @@ export default function MpProfileDashboard({
   interpellationCount,
   interpellationsApproximate,
   attendancePercent,
+  club,refreshed,
   clubTheme,
   votes,
   sittings,
@@ -99,9 +101,19 @@ export default function MpProfileDashboard({
 
   const speechesLoading = speeches === null && speechesError === null;
   const latestVote = votes[0];
+  const {known,present} = recentParticipation(votes);
 
   return (
     <div className="flex flex-col gap-6">
+      {known.length>0&&<section className="panel stack">
+        <h2 className="section-title">Ostatnie głosowania <span>{present} / {known.length}</span></h2>
+        <div className="vote-strip">{known.map(v=>{
+          const label="Głosowanie "+v.sitting+"/"+v.votingNumber+" · "+formatVoteLabel(v.vote)+" · "+(v.topic||v.title||"");
+          return <Link key={v.sitting+"/"+v.votingNumber} data-vote={v.vote} title={label} aria-label={label} href={"/glosowania/"+v.sitting+"/"+v.votingNumber}/>;
+        })}</div>
+        <p className="muted">Udział w {present} z {known.length} ostatnich zapisanych głosowań. Najnowsze po lewej. Wybierz słupek, by otworzyć wynik.</p>
+        <div className="hrow vote-key">{["YES","NO","ABSTAIN","ABSENT"].map(code=><span key={code}><i data-vote={code}/>{formatVoteLabel(code)}</span>)}</div>
+      </section>}
       {share ? (
         <ShareButton
           className="w-full"
@@ -110,9 +122,8 @@ export default function MpProfileDashboard({
             name: share.name,
             photoUrl: share.photoUrl,
             club: share.club,
-            attendancePercent: attendancePercent ?? ATTENDANCE_PLACEHOLDER,
-            attendanceEstimated: attendancePercent === null,
-            loyaltyPercent: CLUB_LOYALTY_PLACEHOLDER,
+            attendancePercent,
+            loyaltyPercent:club?.rate, sampleSize:club?.total,
             mpId: poselId,
             votingSitting: latestVote?.sitting ?? null,
             votingDate: latestVote?.date ?? null,
@@ -126,12 +137,14 @@ export default function MpProfileDashboard({
         interpellations={interpellationCount}
         interpellationsApproximate={interpellationsApproximate}
         attendancePercent={attendancePercent}
+        clubLoyaltyPercent={club?.rate} sampleSize={club?.total}
         clubTheme={clubTheme}
         activeTab={tab}
         onSpeechesClick={() => openTab("speeches")}
         onInterpellationsClick={() => openTab("interpellations")}
       />
-      <div ref={tabsRef}>
+      {refreshed && <p className="muted">Frekwencja zaktualizowana {new Date(refreshed).toLocaleDateString("pl-PL")}</p>}
+      <div ref={tabsRef} className="scroll-mt-24">
         <MpProfileTabs
           poselId={poselId}
           votes={votes}

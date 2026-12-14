@@ -1,3 +1,4 @@
+import {Retry} from "@/components/actions";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ScrollText, SearchX, ShieldAlert, Snowflake } from "lucide-react";
@@ -51,7 +52,7 @@ function escapeForFilter(value: string): string {
 async function fetchUstawy(
   filters: Filters,
   areaPrintNumbers: string[] | null,
-): Promise<{ ustawy: UstawaListItem[]; total: number }> {
+): Promise<{ ustawy: UstawaListItem[]; total: number; failed?: boolean }> {
   if (areaPrintNumbers && areaPrintNumbers.length === 0) {
     return { ustawy: [], total: 0 };
   }
@@ -102,11 +103,11 @@ async function fetchUstawy(
     query = query.contains("tagi", [filters.tag]);
   }
 
-  const { data, count } = await query
+  const { data, count, error } = await query
     .order("data_wplywu", { ascending: filters.sort === "asc", nullsFirst: false })
     .limit(filters.limit);
 
-  return { ustawy: (data ?? []) as UstawaListItem[], total: count ?? 0 };
+  return { ustawy: (data ?? []) as UstawaListItem[], total: count ?? 0,failed:Boolean(error) };
 }
 
 /**
@@ -177,7 +178,7 @@ export default async function UstawyPage({ searchParams }: UstawyPageProps) {
   // Obszar życia wymaga listy numerów z facetów, więc tylko wtedy zapytania
   // idą po kolei — bez niego oba lecą równolegle.
   let facetRows: UstawyFacetRow[];
-  let result: { ustawy: UstawaListItem[]; total: number };
+  let result: { ustawy: UstawaListItem[]; total: number; failed?:boolean };
 
   if (filters.obszar) {
     facetRows = await fetchUstawyFacets();
@@ -195,7 +196,7 @@ export default async function UstawyPage({ searchParams }: UstawyPageProps) {
 
   return (
     <div className="flex w-full max-w-full flex-col gap-6 overflow-x-hidden px-5 py-5">
-      <BackButton />
+      <div className="section-title"><BackButton/><Link href="/terminy">Wkrótce w życie →</Link></div>
 
       <header>
         <h1 className="text-3xl font-bold leading-tight">Ustawy</h1>
@@ -228,20 +229,11 @@ export default async function UstawyPage({ searchParams }: UstawyPageProps) {
           </span>
         </div>
 
-        {total === 0 ? (
+        {result.failed ? <Retry/> : total === 0 ? (
           isBrowsing ? (
             <UstawyEmptyResults filters={filters} />
           ) : (
-            <div className="rounded-2xl border border-dashed border-white/20 bg-white/5 p-5">
-              <p className="text-sm font-semibold">Brak ustaw w bazie</p>
-              <p className="mt-1 text-sm leading-relaxed text-white/55">
-                Uruchom synchronizację pod adresem{" "}
-                <Link href="/api/sync-ustawy" className="text-emerald-300 hover:underline">
-                  /api/sync-ustawy
-                </Link>
-                , aby pobrać najnowsze druki z API Sejmu.
-              </p>
-            </div>
+            <Retry>Lista ustaw jest chwilowo niedostępna.</Retry>
           )
         ) : (
           <div className="flex flex-col gap-3">

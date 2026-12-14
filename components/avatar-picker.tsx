@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
 import { Camera, Loader2, UserRound } from "lucide-react";
 
@@ -139,7 +140,7 @@ export default function AvatarPicker({
         className="group relative size-[100px] overflow-hidden rounded-full bg-navy-800 ring-2 ring-sejm-green/30 transition-colors hover:ring-sejm-green/55 focus-visible:outline-none focus-visible:ring-emerald-400/70 disabled:opacity-70"
       >
         {avatarUrl ? (
-          <img src={avatarUrl} alt="" className="size-full object-cover" />
+          <Image width={128} height={128} unoptimized src={avatarUrl} alt="" className="size-full object-cover" />
         ) : initial ? (
           <span className="flex size-full items-center justify-center text-3xl font-bold text-white">
             {initial}

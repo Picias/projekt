@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import type { GlosPosla } from "@/lib/glosowania";
-import { fetchGlosyObserwowanych, fetchNajnowszeGlosowanie } from "@/lib/glosowania-db";
+import { fetchGlosyObserwowanych, fetchMainVote } from "@/lib/glosowania-db";
 import { fetchWatchedPoslowie } from "@/lib/obserwowani-db";
 import { getSessionUserId } from "@/lib/supabase-server";
 
@@ -37,12 +37,12 @@ export async function GET(request: Request) {
 
   try {
     if (!userId) {
-      const glosowanie = await fetchNajnowszeGlosowanie(ustawaId);
+      const glosowanie = await fetchMainVote(ustawaId);
       return json({ glosowanie, poslowie: [], zalogowany: false });
     }
 
     const [glosowanie, obserwowani] = await Promise.all([
-      fetchNajnowszeGlosowanie(ustawaId),
+      fetchMainVote(ustawaId),
       fetchWatchedPoslowie(userId),
     ]);
 

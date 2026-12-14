@@ -1,3 +1,5 @@
+import {voteKind} from "@/lib/civic";
+import {Retry,Rows} from "@/components/actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, Users } from "lucide-react";
@@ -11,9 +13,9 @@ import {
   type Glosowanie,
 } from "@/lib/glosowania";
 import {
-  countGlosowaniaUstawy,
+  billVotes,
   fetchGlosyZProfilami,
-  fetchNajnowszeGlosowanie,
+  fetchMainVote,
 } from "@/lib/glosowania-db";
 import { getStageLabel, shortenTitle } from "@/lib/ustawa";
 import { fetchUstawaByParam } from "@/lib/ustawa-db";
@@ -70,13 +72,13 @@ export default async function UstawaGlosowaniePage({ params }: GlosowaniePagePro
     notFound();
   }
 
-  const glosowanie = await fetchNajnowszeGlosowanie(ustawa.id);
-  const [glosy, liczbaGlosowan] = glosowanie
+  const glosowanie = await fetchMainVote(ustawa.id);
+  const [glosy, historia] = glosowanie
     ? await Promise.all([
         fetchGlosyZProfilami(glosowanie.id),
-        countGlosowaniaUstawy(ustawa.id),
+        billVotes(ustawa.id),
       ])
-    : [[], 0];
+    : [[], []];
 
   return (
     <div className="flex flex-col gap-6 px-5 py-5">
@@ -114,14 +116,7 @@ export default async function UstawaGlosowaniePage({ params }: GlosowaniePagePro
       {!glosowanie ? (
         <section className="rounded-2xl border border-dashed border-white/20 bg-white/5 p-5">
           <p className="text-sm font-semibold">Brak zapisanego głosowania nad tym drukiem</p>
-          <p className="mt-1.5 text-sm leading-relaxed text-white/55">
-            Sejm mógł jeszcze nie głosować nad tym projektem albo wyniki nie zostały
-            pobrane z API Sejmu. Uruchom synchronizację pod adresem{" "}
-            <Link href="/api/sync-votings" className="text-emerald-300 hover:underline">
-              /api/sync-votings
-            </Link>
-            .
-          </p>
+          <Retry>Nie ma jeszcze wyników dla tego druku.</Retry>
         </section>
       ) : (
         <>
@@ -139,11 +134,9 @@ export default async function UstawaGlosowaniePage({ params }: GlosowaniePagePro
               <p className="text-xs leading-relaxed text-white/40">{glosowanie.temat}</p>
             ) : null}
 
-            {liczbaGlosowan > 1 ? (
-              <p className="text-xs leading-relaxed text-white/40">
-                Nad tym drukiem odbyło się {liczbaGlosowan} głosowań — pokazujemy najnowsze.
-              </p>
-            ) : null}
+            <p className="overline">{voteKind(glosowanie)}</p>
+            <Link className="link" href={"/glosowania/"+glosowanie.sitting+"/"+glosowanie.numer_glosowania}>Zobacz salę i rozkład na kluby →</Link>
+            {historia.length>1&&<details><summary>Historia głosowań ({historia.length})</summary><Rows items={historia.map(v=>({title:v.temat||v.tytul,subtitle:voteKind(v)+" · nr "+v.numer_glosowania,href:"/glosowania/"+v.sitting+"/"+v.numer_glosowania}))}/></details>}
           </section>
 
           <section aria-labelledby="lista-poslow" className="flex flex-col gap-4">

@@ -1,10 +1,15 @@
+import {SejmTabs} from "@/components/bottom-nav";
+import {Retry} from "@/components/actions";
+import Link from "next/link";
+import SpeechDirectory from "@/components/speech-directory";
+import {supabaseAdmin} from "@/lib/supabase-admin";
 import type { Metadata } from "next";
 import BackButton from "@/components/back-button";
 import SpeechViewer from "@/components/speech-viewer";
 import { trustedStreamUrl } from "@/lib/sejm-speech-types";
 
 type WystapieniePageProps = {
-  searchParams: Promise<{ path?: string; video?: string; stream?: string }>;
+  searchParams: Promise<{ id?:string; path?: string; video?: string; stream?: string }>;
 };
 
 export const metadata: Metadata = {
@@ -13,21 +18,17 @@ export const metadata: Metadata = {
 };
 
 export default async function WystapieniePage({ searchParams }: WystapieniePageProps) {
-  const { path: rawPath, video: rawVideo, stream: rawStream } = await searchParams;
+  const {id, path: rawPath, video: rawVideo, stream: rawStream } = await searchParams;
   const path = rawPath?.trim() ?? "";
   const videoPath = rawVideo?.trim() ?? "";
   const streamUrl = trustedStreamUrl(rawStream);
 
   if (!path) {
-    return (
-      <div className="flex flex-col gap-6 px-5 py-5">
-        <BackButton />
-        <section className="rounded-2xl border border-red-400/25 bg-red-500/10 p-5 text-sm text-red-200">
-          <p className="font-semibold text-red-100">Brak wystąpienia</p>
-          <p className="mt-2">Nie przekazano ścieżki wystąpienia ze strony Sejmu.</p>
-        </section>
-      </div>
-    );
+    const {data,error}=await supabaseAdmin.from("poslowie").select("id,imie_nazwisko").order("imie_nazwisko").limit(900);
+    const mp=data?.some(p=>p.id===Number(id))?Number(id):0;
+    return <div className="page"><SejmTabs/><h1>Wystąpienia</h1>
+      {!!mp&&<Link className="link" href="/wystapienia">← Zmień mówcę</Link>}
+      {error?<Retry/>:<SpeechDirectory key={mp} id={mp} people={data??[]}/>}</div>
   }
 
   return (

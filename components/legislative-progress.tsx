@@ -1,12 +1,13 @@
 import { Check } from "lucide-react";
 
-import { LEGISLATIVE_STAGES, resolveStageIndex } from "@/lib/ustawa";
+import { LEGISLATIVE_STAGES, resolveStageIndex, specialStages, getStageLabel, isVetoStage } from "@/lib/ustawa";
 
 type LegislativeProgressProps = {
   etap: string | null;
 };
 
 export default function LegislativeProgress({ etap }: LegislativeProgressProps) {
+  if(isVetoStage(etap) || specialStages[etap ?? ""]) return <p className="panel">Stan prac · <strong>{getStageLabel(etap)}</strong></p>;
   const activeIndex = resolveStageIndex(etap);
   const activeStage = LEGISLATIVE_STAGES[activeIndex];
   const progressPercent = (activeIndex / (LEGISLATIVE_STAGES.length - 1)) * 100;
@@ -24,7 +25,7 @@ export default function LegislativeProgress({ etap }: LegislativeProgressProps) 
         </span>
       </div>
 
-      <div className="relative mt-6">
+      <div className="relative mt-6 overflow-x-auto pb-2">
         <div className="absolute inset-x-0 top-3.5 h-1 rounded-full bg-white/10" aria-hidden />
         <div
           className="absolute left-0 top-3.5 h-1 rounded-full bg-linear-to-r from-sejm-green to-emerald-400 transition-all"
@@ -32,7 +33,7 @@ export default function LegislativeProgress({ etap }: LegislativeProgressProps) 
           aria-hidden
         />
 
-        <ol className="relative flex justify-between">
+        <ol className="relative flex min-w-[355px] justify-between">
           {LEGISLATIVE_STAGES.map((stage, index) => {
             const isDone = index < activeIndex;
             const isActive = index === activeIndex;

@@ -1,3 +1,4 @@
+import { dayInWarsaw, daysAgo } from "@/lib/civic";
 import {
   detectImpactAreas,
   IMPACT_AREA_KEYS,
@@ -96,11 +97,7 @@ function parseSortOrder(value: string): UstawySortOrder {
  * z kolumną DATE w PostgREST przez `.lt('data_wplywu', cutoff)`.
  */
 export function freezerCutoffIsoDate(now = new Date()): string {
-  const cutoff = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - USTAWY_FREEZER_DAYS),
-  );
-
-  return cutoff.toISOString().slice(0, 10);
+  return daysAgo(USTAWY_FREEZER_DAYS, dayInWarsaw(now));
 }
 
 /**

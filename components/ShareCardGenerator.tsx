@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useState } from "react";
+import { forwardRef, useSyncExternalStore, useState } from "react";
 import { createPortal } from "react-dom";
 import { Share2, User, Wallet } from "lucide-react";
 import { getClubLabel } from "@/lib/club-colors";
@@ -12,8 +12,7 @@ export type ShareCardPosel = {
   club?: string | null;
   attendancePercent?: number | null;
   loyaltyPercent?: number | null;
-  /** Gdy brakuje prawdziwej frekwencji, karta oznacza liczbę jako szacunek. */
-  attendanceEstimated?: boolean;
+  sampleSize?: number;
   /**
    * Placeholder pod przyszły odczyt głosu.
    * Docelowy adres ma kształt
@@ -186,11 +185,7 @@ export async function handleShare(node: HTMLElement | null): Promise<void> {
 
 const ShareCardGenerator = forwardRef<HTMLDivElement, ShareCardProps>(
   function ShareCardGenerator(props, ref) {
-    const [mounted, setMounted] = useState(false);
-
-    useEffect(() => {
-      setMounted(true);
-    }, []);
+    const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
 
     if (!mounted) {
       return null;
@@ -222,7 +217,7 @@ function PoselCard({
   club,
   attendancePercent,
   loyaltyPercent,
-  attendanceEstimated = false,
+  sampleSize = 0,
   mpId,
   votingSitting,
   votingDate,
@@ -268,9 +263,9 @@ function PoselCard({
           <Stat
             label="Frekwencja"
             value={formatPercent(attendancePercent)}
-            hint={attendanceEstimated ? "szacunek" : "udział w głosowaniach"}
+            hint={attendancePercent == null ? "brak danych" : "udział w głosowaniach"}
           />
-          <Stat label="Lojalność" value={formatPercent(loyaltyPercent)} hint="głosuje z klubem" />
+          <Stat label="Zgodność z klubem" value={formatPercent(loyaltyPercent)} hint={sampleSize ? "Próba głosowań: "+sampleSize : "brak danych"} />
         </div>
 
         <div

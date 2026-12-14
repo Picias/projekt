@@ -45,6 +45,8 @@ type SejmVote = {
 };
 
 type SejmVotingDetails = SejmVotingSummary & {
+  kind?:string; votingOptions?:unknown[];
+  yes?:number; no?:number; abstain?:number; notParticipating?:number;
   votes?: SejmVote[];
 };
 
@@ -105,22 +107,14 @@ async function fetchVotingDetails(
 }
 
 async function fetchDrukIndex(): Promise<Map<string, number>> {
-  const { data, error } = await supabaseAdmin
-    .from("ustawy")
-    .select("id, numer_druku")
-    .range(0, 9999);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
   const index = new Map<string, number>();
-
-  for (const row of data ?? []) {
-    index.set(String((row as { numer_druku: string }).numer_druku), Number((row as { id: number }).id));
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabaseAdmin.from("ustawy")
+      .select("id, numer_druku").order("id").range(from, from + 999);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) index.set(String(row.numer_druku), Number(row.id));
+    if (!data || data.length < 1000) return index;
   }
-
-  return index;
 }
 
 async function fetchKnownPoselIds(): Promise<Set<number>> {
@@ -176,7 +170,13 @@ async function saveVoting(
     return { error: `Brak szczegółów głosowania ${prepared.sitting}/${prepared.votingNumber}` };
   }
 
-  const glosy = (details.votes ?? [])
+  if(details.kind==="ON_LIST"||details.votingOptions?.length||!details.votes?.length)return {glosy:0};
+  const ids = details.votes.map(v=>v.MP);
+  if (new Set(ids).size !== ids.length || ids.length>460) return {error:"Niespójna lista głosujących"};
+  if (ids.length<460 && [details.yes,details.no,details.abstain,details.notParticipating].some(v=>v==null)) {
+    return {error:"Niepełna lista imienna i brak oficjalnych sum"};
+  }
+  const glosy = details.votes
     .filter((vote): vote is SejmVote & { MP: number } =>
       typeof vote.MP === "number" && knownPoselIds.has(vote.MP),
     )
@@ -186,9 +186,8 @@ async function saveVoting(
       glos: mapVoteValue(vote.vote) as GlosPosla,
     }));
 
-  // Kafelki podsumowania liczymy z listy imiennej, a nie z pól zbiorczych API,
-  // żeby suma czterech liczb zawsze zgadzała się z długością listy pod spodem.
-  const podsumowanie = policzGlosy(glosy);
+  // Lista profili może być niepełna. Wyniki dotyczą całego głosowania.
+  const podsumowanie = policzGlosy(details.votes.map(v=>({glos:mapVoteValue(v.vote)})));
 
   const { data: saved, error: votingError } = await supabaseAdmin
     .from("glosowania")
@@ -200,10 +199,10 @@ async function saveVoting(
         tytul: details.title ?? prepared.summary.title ?? "Głosowanie",
         temat: details.topic ?? prepared.summary.topic ?? null,
         data_glosowania: details.date ?? prepared.summary.date ?? null,
-        za: podsumowanie.ZA,
-        przeciw: podsumowanie.PRZECIW,
-        wstrzymalo_sie: podsumowanie.WSTRZYMAL_SIE,
-        nieobecni: podsumowanie.NIEOBECNY,
+        za: details.yes??podsumowanie.ZA,
+        przeciw: details.no??podsumowanie.PRZECIW,
+        wstrzymalo_sie: details.abstain??podsumowanie.WSTRZYMAL_SIE,
+        nieobecni: details.notParticipating??podsumowanie.NIEOBECNY,
         zaktualizowano_at: new Date().toISOString(),
       },
       { onConflict: "sitting,numer_glosowania" },

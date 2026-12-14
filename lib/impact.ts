@@ -1,4 +1,4 @@
-import { isVetoStage, resolveStageKey, type Ustawa } from "@/lib/ustawa";
+import { getStageLabel, specialStages, isVetoStage, resolveStageKey, type Ustawa } from "@/lib/ustawa";
 
 /**
  * „Impact Meter” — odpowiedź na pytanie obywatela: czego ten projekt dotyczy
@@ -283,18 +283,14 @@ export type WalletImpact = {
   label: string;
 };
 
-export function getWalletImpact(areas: ImpactArea[]): WalletImpact {
-  const substantive = areas.filter((area) => area.key !== FALLBACK_IMPACT_AREA_KEY);
-
-  if (substantive.some((area) => area.wallet)) {
-    return { level: "direct", label: "Może zmienić Twoje wydatki lub dochody" };
-  }
-
-  if (substantive.length > 0) {
-    return { level: "indirect", label: "Nie widać bezpośredniego wpływu na portfel" };
-  }
-
-  return { level: "unknown", label: "Za mało danych, by ocenić wpływ na portfel" };
+export function getWalletImpact(source: ImpactSource): WalletImpact {
+  const text = [source.ai_w_skrocie,source.ai_co_zmienia].filter(Boolean).join(" ");
+  const evidence = text.split(/[•\n]/).map(s=>s.replaceAll("**","").trim()).find(s=>
+    /(?:obniż|wyższ|podwyż|wzro[sś]|zniż|zwiększ|zmniejsz|dopłat|spad|zwolni|ulg|taniej|tańsz|droż|refundac|zapłac|dostan)/i.test(s)
+    && /(?:opłat|bilet|wynagrodze|podat|skład|świadcze|emerytur|cen[ayę]|rachun|zł|koszt|dochod|stawk)/i.test(s)
+    && !/budżet|brak danych|nie wiadomo/i.test(s));
+  if(evidence) return {level:"direct",label:"Według streszczenia projektu — "+evidence};
+  return {level:"unknown",label:"Brak potwierdzonej informacji o skutkach dla Twojego budżetu."};
 }
 
 export type LawProximity = {
@@ -306,6 +302,7 @@ export type LawProximity = {
 
 /** Jak blisko projekt jest realnej zmiany w życiu obywatela. */
 export function getLawProximity(etap: string | null | undefined): LawProximity {
+  if(etap && specialStages[etap]) return {level:etap==="podpisana" ? 3 : 0,label:getStageLabel(etap),hint:"Szczegóły znajdziesz w historii prac."};
   if (isVetoStage(etap)) {
     return {
       level: 0,
@@ -319,7 +316,7 @@ export function getLawProximity(etap: string | null | undefined): LawProximity {
       return {
         level: 1,
         label: "Jeszcze daleko",
-        hint: "To na razie propozycja — posłowie nie zaczęli nad nią pracować.",
+        hint: "To propozycja. Termin wejścia w życie nie jest potwierdzony.",
       };
     case "komisje":
       return {
@@ -348,8 +345,8 @@ export function getLawProximity(etap: string | null | undefined): LawProximity {
     case "opublikowana":
       return {
         level: 3,
-        label: "Już obowiązuje",
-        hint: "Ustawa została ogłoszona — obowiązuje lub wkrótce wejdzie w życie.",
+        label: "Ogłoszona",
+        hint: "Datę wejścia w życie sprawdź w Dzienniku Ustaw. Poszczególne przepisy mogą mieć różne terminy.",
       };
   }
 }
@@ -367,7 +364,7 @@ export function buildImpactSummary(
 
   return {
     areas,
-    wallet: getWalletImpact(areas),
+    wallet: getWalletImpact(source),
     proximity: getLawProximity(source.etap_legislacyjny),
   };
 }

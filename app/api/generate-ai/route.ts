@@ -1,13 +1,10 @@
+import { guardAi } from "@/lib/ai-access";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 
 import { GenerateAiError, generateAiSummaryFromSejm } from "@/lib/generate-ai";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-if (typeof globalThis.DOMMatrix === "undefined") {
-  // @ts-ignore
-  globalThis.DOMMatrix = class DOMMatrix {} as any;
-}
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -28,13 +25,15 @@ export async function POST(request: Request) {
   const numerDruku =
     typeof body.numer_druku === "string" ? body.numer_druku.trim() : "";
 
-  if (!numerDruku) {
+  if (!/^\d{1,7}(?:-[A-Za-z0-9]+)?$/.test(numerDruku)) {
     return NextResponse.json(
       { error: "Wymagane pole: numer_druku" },
       { status: 400 },
     );
   }
 
+  const denial=await guardAi();
+  if(denial)return denial;
   const { data: ustawa, error: lookupError } = await supabaseAdmin
     .from("ustawy")
     .select("id, numer_druku")
@@ -42,7 +41,7 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (lookupError) {
-    return NextResponse.json({ error: lookupError.message }, { status: 500 });
+    return NextResponse.json({ error: "Nie udało się odczytać druku." }, { status: 500 });
   }
 
   if (!ustawa) {
@@ -64,7 +63,7 @@ export async function POST(request: Request) {
       .eq("numer_druku", numerDruku);
 
     if (updateError) {
-      return NextResponse.json({ error: updateError.message }, { status: 500 });
+      return NextResponse.json({ error: "Nie udało się zapisać podsumowania." }, { status: 500 });
     }
 
     // Tagi obszarów to dodatek do wskaźnika wpływu — ich nieudany zapis nie
@@ -78,12 +77,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ status: "ok", ...summary });
   } catch (error) {
-    if (error instanceof GenerateAiError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof GenerateAiError && [404,422].includes(error.status)) {
+      return NextResponse.json({error:error.message},{status:error.status});
     }
-
-    const message =
-      error instanceof Error ? error.message : "Nie udało się wygenerować podsumowania.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({error:"Chwilowo nie można przygotować skrótu. Skorzystaj z dokumentu poniżej."},{status:503});
   }
 }

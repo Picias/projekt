@@ -1,0 +1,38 @@
+import {supabaseAdmin as db} from "@/lib/supabase-admin";
+import {mapWithConcurrency} from "@/lib/sejm-api";
+import {dayInWarsaw} from "@/lib/civic";
+import {legislativeRecord,actUrl} from "@/lib/process";
+import {plainTitle} from "@/lib/legislative-title";
+import {formatUstawaDate} from "@/lib/ustawa";
+import {Retry} from "@/components/actions";
+import Link from "next/link";
+
+export const dynamic="force-dynamic";
+export default async function Dates({searchParams}:{searchParams:Promise<{month?:string}>}){
+  const today=dayInWarsaw();
+  const next=(await searchParams).month!=="now";
+  const first=new Date(today.slice(0,7)+"-01T12:00Z");
+  const start=next?new Date(first.setUTCMonth(first.getUTCMonth()+1)).toISOString().slice(0,10):today;
+  const end=new Date(first.setUTCMonth(first.getUTCMonth()+1)).toISOString().slice(0,10);
+  const known=await db.from("ustawy").select("id,tytul_oficjalny,data_wejscia,eli").gte("data_wejscia",start).lt("data_wejscia",end).order("data_wejscia");
+  let list=known.data??[];
+  let failed=false;
+  if(known.error){
+    const sample=await db.from("ustawy").select("id,numer_druku,tytul_oficjalny").eq("etap_legislacyjny","opublikowana").order("data_wplywu",{ascending:false}).limit(12);
+    const results=await mapWithConcurrency(sample.data??[],4,async l=>{
+      const {eli,act}=await legislativeRecord(l.numer_druku);
+      return {...l,eli,data_wejscia:act?.entryIntoForce??""};
+    });
+    failed=!!sample.error||!results.some(l=>l.data_wejscia);
+    list=results.filter(l=>l.data_wejscia>=start&&l.data_wejscia<end).sort((a,b)=>a.data_wejscia.localeCompare(b.data_wejscia));
+  }
+  return <div className="page"><p className="overline">Nowe przepisy</p><h1>Co wchodzi w życie?</h1>
+    <div className="tabs"><Link aria-current={!next?"page":undefined} href="/terminy?month=now">Do końca miesiąca</Link><Link href="/terminy" aria-current={next?"page":undefined}>Przyszły miesiąc</Link></div>
+    <h2 className="capitalize">{new Date(start).toLocaleDateString("pl-PL",{month:"long",year:"numeric"})}</h2>
+    <p className="muted">{known.error?"Podgląd obejmuje do 12 najnowszych projektów z odnotowanym ogłoszeniem.":"Widok obejmuje zsynchronizowane druki X kadencji z datą w ELI."} To główny termin dla aktu. Sprawdź wyjątki w tekście.</p>
+    {failed?<Retry/>:!list.length?<p className="panel">Brak potwierdzonych terminów w dostępnych danych.</p>:list.map(l=><article key={l.id} className="panel stack">
+      <time className="overline">{formatUstawaDate(l.data_wejscia)}</time><Link href={"/ustawy/"+l.id}><h2>{plainTitle(l.tytul_oficjalny)}</h2></Link>
+      {l.eli&&<a href={actUrl(l.eli)} className="link">Dziennik Ustaw · {l.eli} ↗</a>}
+    </article>)}
+  </div>
+}

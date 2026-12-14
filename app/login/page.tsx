@@ -4,7 +4,7 @@ import { Landmark } from "lucide-react";
 
 import BackButton from "@/components/back-button";
 import LoginForm from "@/components/login-form";
-import { isOnboardingComplete, safeNextPath, type Profile } from "@/lib/profile";
+import { safeNextPath } from "@/lib/profile";
 import { createServerSupabase } from "@/lib/supabase-server";
 
 export const metadata = {
@@ -28,17 +28,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   } = await supabase.auth.getUser();
 
   if (user) {
-    const { data } = await supabase.from("profile").select("*").eq("id", user.id).maybeSingle();
-    const destination = isOnboardingComplete((data as Profile | null) ?? null)
-      ? nextPath
-      : nextPath === "/"
-        ? "/onboarding"
-        : `/onboarding?next=${encodeURIComponent(nextPath)}`;
-    redirect(destination);
+    redirect(nextPath);
   }
 
   return (
-    <div className="flex flex-col gap-6 px-5 py-5">
+    <div className="login-page flex flex-col gap-6 px-5 py-5">
       <BackButton label="Wróć na start" />
 
       <header className="flex flex-col items-center text-center">
@@ -47,8 +41,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         </span>
         <h1 className="mt-4 text-2xl font-bold">Witaj w SEJM ON</h1>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/55">
-          Zaloguj się, żeby głosować nad ustawami, śledzić druki i zbudować swój
-          publiczny profil obywatelski.
+          Zaloguj się, żeby głosować nad ustawami, śledzić druki i porównać swoje głosy z decyzjami posłów.
         </p>
       </header>
 

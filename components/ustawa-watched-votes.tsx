@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowRight, CalendarDays, Vote } from "lucide-react";
 
+import {voteKind} from "@/lib/civic";
 import MpAvatar from "@/components/mp-avatar";
 import { getClubLabel, getClubTheme } from "@/lib/club-colors";
 import { useAuthUser } from "@/lib/use-auth-user";
@@ -52,7 +53,7 @@ function SectionShell({
           href={pelneWynikiHref}
           className="group flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-white/70 transition-colors hover:border-emerald-400/30 hover:bg-white/10 hover:text-white"
         >
-          Zobacz pełne wyniki głosowania (460 posłów)
+          Wyniki i historia głosowań
           <ArrowRight
             size={14}
             className="transition-transform group-hover:translate-x-0.5"
@@ -146,9 +147,10 @@ export default function UstawaWatchedVotes({
 
   const pelneWynikiHref = `/ustawy/${ustawaId}/glosowanie`;
 
+  const voteInfo=<p className="muted">{voteKind(glosowanie)} · {glosowanie.temat || glosowanie.tytul}</p>;
   if (poslowie.length === 0) {
     return (
-      <SectionShell pelneWynikiHref={pelneWynikiHref}>
+      <SectionShell pelneWynikiHref={pelneWynikiHref}>{voteInfo}
         <InfoCard title="Nie obserwujesz jeszcze żadnego posła">
           Dodaj posłów do obserwowanych na{" "}
           <Link href="/poslowie" className="text-emerald-300 hover:underline">
@@ -161,7 +163,7 @@ export default function UstawaWatchedVotes({
   }
 
   return (
-    <SectionShell pelneWynikiHref={pelneWynikiHref}>
+    <SectionShell pelneWynikiHref={pelneWynikiHref}>{voteInfo}
       <p className="flex items-center gap-1.5 text-xs text-white/45">
         <CalendarDays size={13} className="text-emerald-300/70" aria-hidden />
         {formatDataGlosowania(glosowanie.data_glosowania)}

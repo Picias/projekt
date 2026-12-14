@@ -253,7 +253,7 @@ function SpecialFilterChips({
 
 export function UstawyFiltersFallback() {
   return (
-            <div className="flex w-full flex-row items-center gap-2 mb-4" aria-hidden>
+            <div className="flex w-full flex-wrap items-center gap-2 mb-4" aria-hidden>
       <div className="h-12 flex-1 animate-pulse rounded-2xl bg-white/10" />
       <div className="h-12 w-28 shrink-0 animate-pulse rounded-2xl bg-white/10" />
       <div className="size-12 shrink-0 animate-pulse rounded-2xl bg-white/10" />
@@ -345,8 +345,8 @@ export default function UstawyFilters({ options }: { options: UstawyFilterOption
         value={obszar}
         onSelect={(value) => apply({ obszar: value })}
       />
-      <div className="flex w-full flex-row items-center gap-2 mb-4">
-        <div className="relative min-w-0 flex-1">
+      <div className="flex w-full flex-wrap items-center gap-2 mb-4">
+        <div className="relative min-w-0 w-full sm:flex-1">
           <Search
             size={17}
             aria-hidden

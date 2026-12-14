@@ -11,16 +11,14 @@ import {
 import type { ClubTheme } from "@/lib/club-colors";
 import { formatInterpellationCount } from "@/lib/mp-stats";
 
-export const ATTENDANCE_PLACEHOLDER = 98.5;
-export const CLUB_LOYALTY_PLACEHOLDER = 95;
-
 type MpActivityTilesProps = {
   speeches: number | null;
   speechesLoading?: boolean;
   interpellations: number | null;
   interpellationsApproximate?: boolean;
   attendancePercent: number | null;
-  clubLoyaltyPercent?: number;
+  clubLoyaltyPercent?: number | null;
+  sampleSize?: number;
   clubTheme: ClubTheme;
   activeTab?: "speeches" | "interpellations" | string;
   onSpeechesClick?: () => void;
@@ -112,13 +110,14 @@ export default function MpActivityTiles({
   interpellations,
   interpellationsApproximate = false,
   attendancePercent,
-  clubLoyaltyPercent = CLUB_LOYALTY_PLACEHOLDER,
+  clubLoyaltyPercent = null,
+  sampleSize = 0,
   clubTheme,
   activeTab,
   onSpeechesClick,
   onInterpellationsClick,
 }: MpActivityTilesProps) {
-  const attendance = attendancePercent ?? ATTENDANCE_PLACEHOLDER;
+  const attendance = attendancePercent;
   const attendanceIsReal = attendancePercent !== null;
 
   return (
@@ -152,11 +151,11 @@ export default function MpActivityTiles({
         <Tile
           icon={UserCheck}
           label="Frekwencja"
-          value={`${Number.isInteger(attendance) ? attendance : attendance.toFixed(1)}%`}
+          value={attendance == null ? "—" : attendance.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%"}
           hint={
             attendanceIsReal
               ? "udział w głosowaniach"
-              : "szacunek · dane w przygotowaniu"
+              : "dane niedostępne"
           }
           themeClass="text-sejm-green-light"
           progress={attendance}
@@ -164,9 +163,9 @@ export default function MpActivityTiles({
         />
         <Tile
           icon={ShieldCheck}
-          label="Lojalność klubowa"
-          value={`${clubLoyaltyPercent}%`}
-          hint="głosuje z klubem"
+          label="Zgodność z klubem"
+          value={clubLoyaltyPercent == null ? "—" : clubLoyaltyPercent.toLocaleString("pl-PL")+"%"}
+          hint={sampleSize ? "Próba głosowań: "+sampleSize : "brak porównywalnych głosów"}
           themeClass="text-amber-300"
           progress={clubLoyaltyPercent}
           progressClassName="bg-amber-400"

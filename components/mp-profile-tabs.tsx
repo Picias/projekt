@@ -58,7 +58,7 @@ const GLOS_FILTERS: { value: GlosFilter; label: string }[] = [
   { value: "ZA", label: "ZA" },
   { value: "PRZECIW", label: "PRZECIW" },
   { value: "WSTRZYMAŁ SIĘ", label: "WSTRZYMAŁ SIĘ" },
-  { value: "NIEOBECNY", label: "NIEOBECNY" },
+  { value: "NIEOBECNY", label: "BEZ GŁOSU" },
 ];
 
 const selectClassName =
@@ -223,9 +223,7 @@ function VotesPanel({
   const [filtrGlosu, setFiltrGlosu] = useState<GlosFilter>("");
   const [visibleCount, setVisibleCount] = useState(80);
 
-  useEffect(() => {
-    setVisibleCount(80);
-  }, [filtrPosiedzenia, filtrGlosu]);
+
 
   const sittings = useMemo(() => {
     const fromVotes = votes.map((vote) => vote.sitting).filter(Boolean);
@@ -256,7 +254,7 @@ function VotesPanel({
       <EmptyState
         icon={Vote}
         title="Brak głosowań"
-        description="Ten poseł nie ma jeszcze zarejestrowanych głosowań w tej kadencji."
+        description="Nie mamy obecnie głosowań do wyświetlenia."
       />
     );
   }
@@ -277,7 +275,7 @@ function VotesPanel({
           <SittingSelect
             sittings={sittings}
             value={filtrPosiedzenia}
-            onChange={setFiltrPosiedzenia}
+            onChange={v=>{setVisibleCount(80);setFiltrPosiedzenia(v)}}
           />
         </label>
 
@@ -287,7 +285,7 @@ function VotesPanel({
           </span>
           <select
             value={filtrGlosu}
-            onChange={(event) => setFiltrGlosu(event.target.value as GlosFilter)}
+            onChange={event=>{setVisibleCount(80);setFiltrGlosu(event.target.value as GlosFilter)}}
             className={selectClassName}
           >
             {GLOS_FILTERS.map((option) => (
@@ -385,6 +383,7 @@ function SpeechesPanel({
   error: string | null;
   loading: boolean;
 }) {
+  const [query,search]=useState("");
   if (error) {
     return (
       <div className="rounded-2xl border border-red-400/25 bg-red-500/10 p-5 text-sm text-red-200">
@@ -405,6 +404,7 @@ function SpeechesPanel({
   }
 
   const list = items ?? [];
+  const matching=list.filter(s=>s.title.toLocaleLowerCase("pl").includes(query.toLocaleLowerCase("pl")));
 
   if (list.length === 0) {
     return (
@@ -416,7 +416,9 @@ function SpeechesPanel({
 
   return (
     <ul className="flex max-h-96 flex-col gap-2 overflow-y-auto">
-      {list.map((speech) => {
+      <li><input className="field" placeholder="Szukaj w tytułach wystąpień" aria-label="Szukaj w wystąpieniach" value={query} onChange={e=>search(e.target.value)}/></li>
+      {!matching.length&&<li>Brak wyników</li>}
+      {matching.map((speech) => {
         const dateText = speech.date
           ? formatVoteDate(speech.date)
           : speech.dateLabel ?? "—";
@@ -473,7 +475,7 @@ function InterpellationsPanel({
       <EmptyState
         icon={FileX}
         title="Brak interpelacji"
-        description="Ten poseł nie złożył jeszcze żadnej interpelacji."
+        description="Brak dostępnych interpelacji."
       />
     );
   }
@@ -527,7 +529,7 @@ function ContactPanel({ email }: { email: string | null }) {
   if (!email) {
     return (
       <div className="rounded-2xl border border-dashed border-white/15 bg-white/5 p-5 text-sm text-white/60">
-        API Sejmu nie zwraca adresu e-mail dla tego posła.
+        Adres biura poselskiego jest obecnie niedostępny.
       </div>
     );
   }

@@ -4,35 +4,12 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { ChevronDown, ChevronRight, MapPin } from "lucide-react";
 
+import {DistrictSearch} from "./personal";
+import {usePrefs} from "@/lib/preferences";
 import MpAvatar from "@/components/mp-avatar";
 import SubscribeButton from "@/components/subscribe-button";
 import { getClubLabel } from "@/lib/club-colors";
 import type { MojOkregResponse, OkregOption, PoselOkregu } from "@/lib/moj-okreg";
-
-// Wybór okręgu trzymamy w przeglądarce — działa bez konta i bez migracji
-// tabeli profili, a obserwowanie posłów i tak zapisuje się na koncie.
-const STORAGE_KEY = "sejmon:moj-okreg";
-
-function readSavedOkreg(): number | null {
-  try {
-    const value = Number(window.localStorage.getItem(STORAGE_KEY));
-    return Number.isInteger(value) && value > 0 ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveOkreg(numer: number | null) {
-  try {
-    if (numer) {
-      window.localStorage.setItem(STORAGE_KEY, String(numer));
-    } else {
-      window.localStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // Tryb prywatny bez localStorage — wybór działa do odświeżenia strony.
-  }
-}
 
 async function fetchOkreg(numer: number | null): Promise<MojOkregResponse | null> {
   try {
@@ -74,59 +51,27 @@ function PoselRow({ posel }: { posel: PoselOkregu }) {
 export default function MojOkreg() {
   const selectId = useId();
   const [okregi, setOkregi] = useState<OkregOption[]>([]);
-  const [numer, setNumer] = useState<number | null>(null);
-  const [poslowie, setPoslowie] = useState<PoselOkregu[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingPoslowie, setLoadingPoslowie] = useState(false);
-
+  const [prefs,update] = usePrefs();
+  const numer = prefs.district || null;
+  const [result,setResult]=useState<{district:number|null;data:MojOkregResponse|null}>();
+  const loading=!result;
+  const loadingPoslowie=result?.district!==numer;
+  const poslowie=loadingPoslowie?[]:result?.data?.poslowie??[];
   useEffect(() => {
-    let cancelled = false;
+    let cancelled=false;
+    void fetchOkreg(numer).then(data=>{
+      if(cancelled)return;
+      if(data)setOkregi(data.okregi);
+      setResult({district:numer,data});
+    });
+    return ()=>{cancelled=true};
+  }, [numer]);
 
-    async function init() {
-      const saved = readSavedOkreg();
-      const data = await fetchOkreg(saved);
-
-      if (cancelled) {
-        return;
-      }
-
-      setOkregi(data?.okregi ?? []);
-
-      if (saved && data?.okregi.some((okreg) => okreg.numer === saved)) {
-        setNumer(saved);
-        setPoslowie(data.poslowie);
-      }
-
-      setLoading(false);
-    }
-
-    void init();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  async function handleChange(value: string) {
-    const next = Number(value) || null;
-    setNumer(next);
-    saveOkreg(next);
-
-    if (!next) {
-      setPoslowie([]);
-      return;
-    }
-
-    setLoadingPoslowie(true);
-    const data = await fetchOkreg(next);
-    setPoslowie(data?.poslowie ?? []);
-    setLoadingPoslowie(false);
-  }
-
+  function handleChange(value:string){update({district:Number(value)||0})}
   const selected = okregi.find((okreg) => okreg.numer === numer) ?? null;
 
   return (
-    <section
+    <section id="okreg"
       aria-labelledby="moj-okreg"
       className="flex flex-col gap-4 rounded-3xl border border-white/10 bg-linear-to-br from-white/10 via-navy-800/30 to-transparent p-5 shadow-lg shadow-sejm-green/5 backdrop-blur-md"
     >
@@ -137,10 +82,8 @@ export default function MojOkreg() {
         </h2>
       </div>
 
-      <p className="text-sm leading-relaxed text-white/75">
-        Wybierz swój okręg wyborczy, żeby zobaczyć posłów, na których mogłeś głosować — i
-        obserwuj, jak głosują w Twoim imieniu.
-      </p>
+      <DistrictSearch/>
+      {result && !result.data && !loadingPoslowie && <p role="status">Nie udało się odczytać danych okręgu. Spróbuj ponownie później.</p>}
 
       {loading ? (
         <div className="h-14 animate-pulse rounded-2xl bg-white/10" aria-busy="true" />
@@ -177,12 +120,7 @@ export default function MojOkreg() {
               className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-white/70"
             />
           </div>
-          {!numer ? (
-            <p className="text-sm text-white/70">
-              Nie wiesz, który to okręg? Wybierz największe miasto w pobliżu — to siedziba
-              Twojego okręgu.
-            </p>
-          ) : null}
+
         </>
       )}
 
@@ -202,7 +140,7 @@ export default function MojOkreg() {
               </p>
             ) : null}
             <p className="mb-2 text-sm text-white/70">
-              Dzwonek dodaje posła do Twojego kanału „Obserwuję” poniżej.
+              Dzwonek dodaje posła do sekcji „Obserwuję”.
             </p>
             <ul className="flex flex-col gap-2">
               {poslowie.map((posel) => (

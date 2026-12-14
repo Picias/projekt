@@ -77,12 +77,11 @@ function SelectField({
         {label}
       </span>
       <select
-        required
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="w-full appearance-none rounded-xl bg-white/5 px-3 py-3 text-sm text-white outline-none ring-1 ring-white/10 focus:ring-emerald-400/50"
       >
-        <option value="" disabled className="bg-navy-900 text-white/50">
+        <option value="" className="bg-navy-900 text-white/50">
           {placeholder}
         </option>
         {options.map((option) => (
@@ -148,14 +147,7 @@ export default function OnboardingForm({
     setPending(true);
     setError(null);
 
-    const rok = Number(values.rok_urodzenia);
-
-    if (!Number.isInteger(rok)) {
-      setError("Wybierz rocznik.");
-      setPending(false);
-      return;
-    }
-
+    const rok = values.rok_urodzenia ? Number(values.rok_urodzenia) : null;
     const supabase = createBrowserSupabase();
     const payload = {
       id: userId,
@@ -163,11 +155,11 @@ export default function OnboardingForm({
       nazwisko: emptyToNull(values.nazwisko),
       pseudonim: emptyToNull(values.pseudonim),
       avatar_url: emptyToNull(values.avatar_url),
-      plec: values.plec,
+      plec: values.plec || null,
       rok_urodzenia: rok,
-      wyksztalcenie: values.wyksztalcenie,
-      wielkosc_miejscowosci: values.wielkosc_miejscowosci,
-      popierana_partia: values.popierana_partia,
+      wyksztalcenie: values.wyksztalcenie || null,
+      wielkosc_miejscowosci: values.wielkosc_miejscowosci || null,
+      popierana_partia: values.popierana_partia || null,
       pokaz_dane_osobowe: values.pokaz_dane_osobowe,
       pokaz_plec: values.pokaz_plec,
       pokaz_wiek: values.pokaz_wiek,
@@ -182,7 +174,7 @@ export default function OnboardingForm({
     });
 
     if (saveError) {
-      setError(saveError.message);
+      setError("Nie udało się zapisać profilu. Spróbuj ponownie.");
       setPending(false);
       return;
     }

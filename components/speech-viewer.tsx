@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {Save, Listen} from "./actions";
+import {normalize} from "@/lib/civic";
+import {speechWatchHref} from "@/lib/sejm-speech-types";
 import { ExternalLink } from "lucide-react";
 import SejmHlsPlayer from "@/components/sejm-hls-player";
 import {
@@ -41,10 +44,12 @@ export default function SpeechViewer({
   videoPath = null,
   streamUrl: storedStreamUrl = null,
 }: SpeechViewerProps) {
+  const [filter,search]=useState("");
   const [details, setDetails] = useState<ScrapedSpeechDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [storedFailed, setStoredFailed] = useState(false);
   const [detailsFailed, setDetailsFailed] = useState(false);
+  const paragraphs=details?.paragraphs.filter(p=>normalize(p).includes(normalize(filter)))??[];
   const storedStream = trustedStreamUrl(storedStreamUrl);
 
   useEffect(() => {
@@ -130,6 +135,10 @@ export default function SpeechViewer({
           {details?.title?.trim() || "Wystąpienie poselskie"}
         </h1>
       </header>
+      <div className="hrow">
+        <Save item={{href:speechWatchHref(path,undefined,videoPath,storedStream),title:details?.title||"Wystąpienie",subtitle:details?.speaker??undefined}}/>
+        {!!paragraphs.length&&<Listen text={paragraphs.join(" ")}/>}
+      </div>
 
       {streamUrl ? (
         <section className="overflow-hidden rounded-xl bg-black">
@@ -164,7 +173,9 @@ export default function SpeechViewer({
           </p>
         ) : (
           <div className="mt-4 flex flex-col gap-4 text-sm leading-relaxed text-white/80">
-            {details.paragraphs.map((paragraph, index) => (
+            <input className="field" placeholder="Szukaj w stenogramie" aria-label="Szukaj w stenogramie" value={filter} onChange={e=>search(e.target.value)}/>
+            {!!filter&&<p aria-live="polite">Pasujące akapity · {paragraphs.length}</p>}
+            {paragraphs.map((paragraph, index) => (
               <p key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
             ))}
           </div>

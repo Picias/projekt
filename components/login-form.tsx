@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2, LockKeyhole, Mail } from "lucide-react";
 
-import { isOnboardingComplete, safeNextPath, type Profile } from "@/lib/profile";
+import { safeNextPath } from "@/lib/profile";
 import { createBrowserSupabase } from "@/lib/supabase-browser";
 
 type Mode = "login" | "register";
@@ -94,7 +94,8 @@ export default function LoginForm() {
   const searchParams = useSearchParams();
   const nextPath = safeNextPath(searchParams.get("next"));
 
-  const [mode, setMode] = useState<Mode>("login");
+  const [mode, setMode] = useState<Mode>(searchParams.get("tryb")==="rejestracja"?"register":"login");
+  const [confirmation,setConfirmation]=useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
@@ -104,6 +105,7 @@ export default function LoginForm() {
 
   function switchMode(next: Mode) {
     setMode(next);
+    setConfirmation(false);
     setError(null);
     setPasswordMismatch(false);
     setPasswordConfirm("");
@@ -111,6 +113,7 @@ export default function LoginForm() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setConfirmation(false);
     setError(null);
     setPasswordMismatch(false);
 
@@ -131,7 +134,7 @@ export default function LoginForm() {
           email: trimmedEmail,
           password,
           options: {
-            emailRedirectTo: `${origin}/onboarding`,
+            emailRedirectTo: origin+onboardingHref(nextPath),
           },
         });
 
@@ -146,15 +149,10 @@ export default function LoginForm() {
         }
 
         if (!data.session) {
-          const { error: signInError } = await supabase.auth.signInWithPassword({
-            email: trimmedEmail,
-            password,
-          });
-
-          if (signInError) {
-            setError(mapAuthError(signInError.message));
-            return;
-          }
+          setConfirmation(true);
+          setPassword("");
+          setPasswordConfirm("");
+          return;
         }
 
         router.replace(onboardingHref(nextPath));
@@ -181,17 +179,7 @@ export default function LoginForm() {
         return;
       }
 
-      const { data: profile } = await supabase
-        .from("profile")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      const destination = isOnboardingComplete(profile as Profile | null)
-        ? nextPath
-        : onboardingHref(nextPath);
-
-      router.replace(destination);
+      router.replace(nextPath);
       router.refresh();
     } catch {
       setError("Nie udało się połączyć z serwerem. Spróbuj ponownie.");
@@ -207,6 +195,8 @@ export default function LoginForm() {
           <button
             key={item}
             type="button"
+            disabled={pending}
+            aria-pressed={mode===item}
             onClick={() => switchMode(item)}
             className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
               mode === item
@@ -219,7 +209,12 @@ export default function LoginForm() {
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {confirmation && <div role="status" className="panel stack">
+        <h2>Sprawdź pocztę</h2><p>Otwórz link z wiadomości potwierdzającej rejestrację. Potem możesz wybrać tematy, okręg i powiadomienia.</p>
+        <button className="action" onClick={()=>switchMode("login")}>Przejdź do logowania</button>
+      </div>}
+      {mode==="register"&&!confirmation&&<p className="muted">Na początek wystarczy e-mail i hasło. Tematy i okręg wybierzesz w kolejnym kroku.</p>}
+      <form hidden={confirmation} onSubmit={handleSubmit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-white/45">
             E-mail

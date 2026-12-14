@@ -1,5 +1,8 @@
 export type Ustawa = {
   id: number;
+  zaktualizowano_at?: string;
+  eli?: string | null;
+  data_wejscia?: string | null;
   numer_druku: string;
   tytul_oficjalny: string;
   autor: string | null;
@@ -50,7 +53,7 @@ export const LEGISLATIVE_STAGES: { key: StageKey; label: string; hint: string }[
   { key: "sejm", label: "Sejm", hint: "Czytania i głosowanie" },
   { key: "senat", label: "Senat", hint: "Stanowisko Senatu" },
   { key: "prezydent", label: "Prezydent", hint: "Czeka na podpis" },
-  { key: "opublikowana", label: "Obowiązuje", hint: "Ogłoszona w Dzienniku Ustaw" },
+  { key: "opublikowana", label: "Ogłoszona", hint: "Ogłoszona w Dzienniku Ustaw" },
 ];
 
 const STAGE_KEYS = LEGISLATIVE_STAGES.map((stage) => stage.key);
@@ -60,6 +63,8 @@ const STAGE_KEYS = LEGISLATIVE_STAGES.map((stage) => stage.key);
  * etapu z API Sejmu (np. "III czytanie na posiedzeniu Sejmu").
  */
 export function resolveStageKey(etap: string | null | undefined): StageKey {
+  if (etap === "podpisana" || etap === "trybunał") return "prezydent";
+  if (etap === "uchwalona") return "sejm";
   if (!etap) {
     return "projekt";
   }
@@ -77,6 +82,8 @@ export function resolveStageKey(etap: string | null | undefined): StageKey {
   if (value.includes("prezydent") || value.includes("podpis") || value.includes("weto")) {
     return "prezydent";
   }
+
+  if (/rozpatrzenie.*(?:uchwały|poprawek|stanowiska) senatu.*sejm/.test(value)) return "sejm";
 
   if (value.includes("senat")) {
     return "senat";
@@ -121,8 +128,15 @@ export function hasReachedVoting(etap: string | null | undefined): boolean {
   return resolveStageIndex(etap) >= STAGE_KEYS.indexOf("sejm");
 }
 
+export const specialStages: Record<string,string> = {
+  "wycofana":"Wycofany projekt", "odrzucona":"Odrzucony projekt", "zakończona":"Prace zakończone",
+  "podpisana":"Podpisana", "trybunał":"W Trybunale", "uchwalona":"Uchwalona przez Sejm", "nieznany":"Etap niepotwierdzony",
+};
+
 export function getStageLabel(etap: string | null | undefined): string {
-  if ((etap ?? "").toLowerCase().includes("weto")) {
+  if (!etap?.trim()) return specialStages.nieznany;
+  if (specialStages[etap]) return specialStages[etap];
+  if (isVetoStage(etap)) {
     return "Weto";
   }
 
@@ -132,7 +146,7 @@ export function getStageLabel(etap: string | null | undefined): string {
 
 /** Wczesny etap: projekt dopiero wpłynął, pierwsze czytanie jeszcze się nie odbyło. */
 export function isEarlyLegislativeStage(etap: string | null | undefined): boolean {
-  return resolveStageKey(etap) === "projekt";
+  return !!etap && !specialStages[etap] && resolveStageKey(etap) === "projekt";
 }
 
 export function isVetoStage(etap: string | null | undefined): boolean {
@@ -140,6 +154,7 @@ export function isVetoStage(etap: string | null | undefined): boolean {
 }
 
 const ustawaDateFormatter = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: "Europe/Warsaw",
   day: "numeric",
   month: "long",
   year: "numeric",

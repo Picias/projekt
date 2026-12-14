@@ -1,3 +1,4 @@
+import { votingThreshold } from "@/lib/civic";
 import { getClubLabel } from "@/lib/club-colors";
 import {
   formatVoteLabel,
@@ -24,6 +25,9 @@ export type VotingDetailsVote = {
 };
 
 export type VotingDetails = {
+  kind?: string;
+  totalVoted?: number;
+  votingOptions?: {optionIndex?: number; option?: string; description?: string; votes?: number}[];
   title?: string;
   description?: string;
   topic?: string;
@@ -171,16 +175,14 @@ export type VotingDeepDive = {
   fallbackMessage: string | null;
 };
 
-function resolveClubLine(
+export function resolveClubLine(
   votes: VotingDetailsVote[],
   club: string,
 ): { line: string | null; label: string } {
+  if(!club || /^niez/i.test(club))return {line:null,label:"Brak klubu"};
   const clubVotes = votes.filter(
     (entry) =>
-      entry.club === club &&
-      entry.vote !== "ABSENT" &&
-      entry.vote !== "PRESENT" &&
-      entry.vote !== "NO_VOTE",
+      entry.club === club && ["YES", "NO", "ABSTAIN"].includes(entry.vote),
   );
 
   if (clubVotes.length === 0) {
@@ -220,32 +222,16 @@ export function resolveVotingOutcome(details: VotingDetails): {
   outcome: VotingDeepDive["outcome"];
   label: string;
 } {
-  const yes = details.yes ?? 0;
-  const no = details.no ?? 0;
-  const majority = details.majorityVotes ?? Math.floor((yes + no) / 2) + 1;
-
-  if (yes >= majority && yes > no) {
-    return { outcome: "passed", label: "Przyjęta w głosowaniu" };
-  }
-
-  if (no >= majority && no > yes) {
-    return { outcome: "rejected", label: "Odrzucona w głosowaniu" };
-  }
-
-  if (yes > no) {
-    return { outcome: "passed", label: "Przyjęta w głosowaniu" };
-  }
-
-  if (no > yes) {
-    return { outcome: "rejected", label: "Odrzucona w głosowaniu" };
-  }
-
-  return { outcome: "inconclusive", label: "Wynik niejednoznaczny" };
+  const threshold = votingThreshold(details);
+  if (threshold === null) return {outcome:"inconclusive", label:"Wynik niepotwierdzony"};
+  return details.yes! >= threshold
+    ? {outcome:"passed", label:"Przyjęto"}
+    : {outcome:"rejected", label:"Nie przyjęto"};
 }
 
 export async function fetchVotingDeepDive(
   mpId: number,
-  club: string | null,
+  _club: string | null,
   sitting: number,
   votingNumber: number,
   mpVoteFromList?: string,
@@ -282,8 +268,9 @@ export async function fetchVotingDeepDive(
 
   const mpEntry = details.votes?.find((entry) => entry.MP === mpId);
   const mpVote = mpEntry?.vote ?? mpVoteFromList ?? "ABSENT";
-  const { line: clubLine, label: clubLineLabel } = club
-    ? resolveClubLine(details.votes ?? [], club)
+  const voteClub = mpEntry?.club;
+  const { line: clubLine, label: clubLineLabel } = voteClub
+    ? resolveClubLine(details.votes ?? [], voteClub)
     : { line: null, label: "Brak klubu" };
 
   const clubAligned =

@@ -8,7 +8,7 @@ import SubscribeButton from "@/components/subscribe-button";
 import { plainTitle, titleSizeClass } from "@/lib/legislative-title";
 import {
   formatUstawaDate,
-  getStageLabel,
+  getStageLabel,isVetoStage,specialStages,
   LEGISLATIVE_STAGES,
   resolveStageIndex,
   shortenTitle,
@@ -29,7 +29,7 @@ export default function UstawaCard({ ustawa }: UstawaCardProps) {
   const title = shortenTitle(plainTitle(ustawa.tytul_oficjalny), 140);
 
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-white/10 bg-linear-to-br from-white/10 to-white/[0.03] shadow-lg shadow-sejm-green/5 backdrop-blur-md transition-colors hover:border-emerald-300/25 hover:from-white/15">
+    <article className="law-card">
       <SubscribeButton
         targetType="ustawa"
         targetId={ustawa.id}
@@ -38,7 +38,7 @@ export default function UstawaCard({ ustawa }: UstawaCardProps) {
         className="absolute right-2 top-2 z-10"
       />
 
-      <Link href={`/ustawy/${ustawa.id}`} className="block rounded-2xl p-4 pr-14">
+      <Link href={`/ustawy/${ustawa.id}`} className="block rounded-2xl p-5 pr-14">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-white/70">
@@ -58,7 +58,7 @@ export default function UstawaCard({ ustawa }: UstawaCardProps) {
         </div>
 
         <div className="mt-3 flex items-center gap-2">
-          <div
+          {!specialStages[ustawa.etap_legislacyjny]&&!isVetoStage(ustawa.etap_legislacyjny)&&<div
             className="flex flex-1 items-center gap-1"
             role="img"
             aria-label={`Etap legislacyjny: ${stageLabel}, ${activeIndex + 1} z ${LEGISLATIVE_STAGES.length}`}
@@ -75,7 +75,7 @@ export default function UstawaCard({ ustawa }: UstawaCardProps) {
                 }`}
               />
             ))}
-          </div>
+          </div>}
           <span className="shrink-0 text-xs font-semibold text-emerald-300">{stageLabel}</span>
         </div>
       </Link>

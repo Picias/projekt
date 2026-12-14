@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { getInitials } from "@/lib/posel";
 
@@ -19,11 +20,11 @@ export default function MpProfilePhoto({
 
   return (
     <span
-      className={`relative size-28 shrink-0 overflow-hidden rounded-full bg-navy-700 shadow-xl shadow-black/30 ${frameClassName} sm:size-32`}
+      className={`relative size-20 shrink-0 overflow-hidden rounded-full bg-navy-700 shadow-xl shadow-black/30 ${frameClassName} sm:size-28`}
     >
       {showImage ? (
-        <img
-          src={photoUrl ?? undefined}
+        <Image width={128} height={128} unoptimized
+          src={photoUrl!}
           alt={name}
           className="size-full object-cover object-top"
           onError={() => setFailed(true)}

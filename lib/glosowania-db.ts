@@ -1,3 +1,4 @@
+import {principalVote} from "./civic";
 import { isGlosPosla, type Glosowanie, type GlosPosla } from "@/lib/glosowania";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -8,8 +9,7 @@ export type GlosPoslaZProfilem = {
   posel_id: number;
   imie_nazwisko: string;
   nazwisko: string | null;
-  // Klub z dnia głosowania (glosy_poslow.klub) z zapasem w postaci bieżącej
-  // przynależności posła, gdy API nie podało go przy głosowaniu.
+  // Nazwę klubu potwierdzamy na dzień głosowania.
   klub: string | null;
   zdjecie_url: string | null;
   glos: GlosPosla;
@@ -31,23 +31,12 @@ function readPoselJoin(value: unknown): PoselJoin | null {
   return (value as PoselJoin | null) ?? null;
 }
 
-/**
- * Nad jednym drukiem Sejm głosuje wielokrotnie (poprawki, całość projektu).
- * Ekran wyników pokazuje najnowsze głosowanie, bo to ono rozstrzyga losy ustawy.
- */
-export async function fetchNajnowszeGlosowanie(
-  ustawaId: number,
-): Promise<Glosowanie | null> {
-  const { data } = await supabaseAdmin
-    .from("glosowania")
-    .select(GLOSOWANIE_COLUMNS)
-    .eq("ustawa_id", ustawaId)
-    .order("data_glosowania", { ascending: false, nullsFirst: false })
-    .order("numer_glosowania", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  return (data as Glosowanie | null) ?? null;
+export async function billVotes(id:number) {
+  const {data}=await supabaseAdmin.from("glosowania").select(GLOSOWANIE_COLUMNS).eq("ustawa_id",id).order("data_glosowania",{ascending:false,nullsFirst:false}).order("numer_glosowania",{ascending:false});
+  return (data??[]) as Glosowanie[];
+}
+export async function fetchMainVote(id:number) {
+  return principalVote(await billVotes(id));
 }
 
 export async function countGlosowaniaUstawy(ustawaId: number): Promise<number> {
@@ -82,7 +71,7 @@ export async function fetchGlosyZProfilami(
       posel_id: Number((row as { posel_id: number }).posel_id),
       imie_nazwisko: posel.imie_nazwisko,
       nazwisko: posel.nazwisko,
-      klub: (row as { klub: string | null }).klub ?? posel.partia,
+      klub: (row as { klub: string | null }).klub ?? null,
       zdjecie_url: posel.zdjecie_url,
       glos,
     });

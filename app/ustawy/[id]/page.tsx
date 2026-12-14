@@ -1,3 +1,8 @@
+import { AskBill } from "@/components/ask-bill";
+import { Save, Listen, Retry } from "@/components/actions";
+import Link from "next/link";
+import { legislativeRecord, processStage, reportNumbers, actUrl } from "@/lib/process";
+import { dayInWarsaw } from "@/lib/civic";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import {
@@ -37,7 +42,7 @@ type UstawaPageProps = {
 
 export async function generateMetadata({ params }: UstawaPageProps) {
   const { id } = await params;
-  const ustawa = await fetchUstawaByParam(id);
+  const ustawa = await fetchUstawaByParam(id).catch(()=>null);
 
   if (!ustawa) {
     return { title: "Ustawa nie znaleziona — SEJM ON" };
@@ -46,7 +51,7 @@ export async function generateMetadata({ params }: UstawaPageProps) {
   return {
     title: `${shortenTitle(plainTitle(ustawa.tytul_oficjalny), 70)} (druk nr ${ustawa.numer_druku}) — SEJM ON`,
     description: stripBold(
-      ustawa.ai_w_skrocie ?? ustawa.opis_ludzki ?? shortenTitle(ustawa.tytul_oficjalny, 150),
+      ustawa.ai_w_skrocie ?? shortenTitle(ustawa.tytul_oficjalny, 150),
     ),
   };
 }
@@ -149,15 +154,20 @@ function MetaRow({ label, value }: { label: string; value: string }) {
 
 export default async function UstawaPage({ params }: UstawaPageProps) {
   const { id } = await params;
-  const ustawa = await fetchUstawaByParam(id);
+  const stored = await fetchUstawaByParam(id).catch(()=>undefined);
+  if(stored===undefined)return <div className="page"><BackButton/><Retry/></div>;
 
-  if (!ustawa) {
-    notFound();
-  }
+  if (!stored) notFound();
+  const {process,act,eli,stages}=await legislativeRecord(stored.numer_druku);
+  const ustawa={...stored,etap_legislacyjny:process&&(stages.length||eli||process.closureDate||process.passed)?processStage(process):stored.etap_legislacyjny};
+  const reference=eli??stored.eli;
+  const entry=act?.entryIntoForce??(eli&&eli!==stored.eli?null:stored.data_wejscia);
+  const reports=reportNumbers(ustawa.numer_druku,stages);
+  const audio=[plainTitle(ustawa.tytul_oficjalny),ustawa.ai_w_skrocie,ustawa.ai_kogo_dotyczy,ustawa.ai_co_zmienia,ustawa.ai_skad_pieniadze].filter(Boolean).join(". ");
 
   const aiReady = hasAiSummary(ustawa);
   const impactAreas = detectImpactAreas(ustawa);
-  const wallet = getWalletImpact(impactAreas);
+  const wallet = getWalletImpact(ustawa);
   const impactLabel = impactAreas[0]?.label ?? "Sprawy państwowe";
 
   return (
@@ -189,20 +199,22 @@ export default async function UstawaPage({ params }: UstawaPageProps) {
         </p>
       </header>
 
+      <div className="hrow">
+        <Save item={{href:"/ustawy/"+ustawa.id,title:plainTitle(ustawa.tytul_oficjalny),subtitle:"Druk "+ustawa.numer_druku}}/><Listen text={audio}/>
+        <Link className="action" href="#analiza">Porównanie i argumenty</Link>
+        <Link className="action" href="#metryka">Historia i dokumenty</Link>
+      </div>
+      {reference&&<section className="panel stack">
+        <p className="overline">Dziennik Ustaw</p>
+        <h2>{entry?(entry>dayInWarsaw()?"Wejście w życie zaplanowano na ":"Data wejścia w życie · ")+formatUstawaDate(entry):"Data wejścia w życie niepotwierdzona"}</h2>
+        {act?.promulgation&&<p>Ogłoszono {formatUstawaDate(act.promulgation)}</p>}
+        <p className="muted">{act?.comments||"Poszczególne przepisy mogą mieć inne terminy. Sprawdź aktualny tekst i wyjątki."}</p>
+        {act?.status&&<p>{act.status}</p>}
+        <a className="link" href={actUrl(reference)} target="_blank" rel="noreferrer">Otwórz akt {reference} ↗</a>
+      </section>}
       <ImpactMeter ustawa={ustawa} />
 
-      <ShareButton
-        className="w-full"
-        card={{
-          type: "ustawa",
-          title: shortenTitle(plainTitle(ustawa.tytul_oficjalny), 120),
-          impactLabel,
-          tags: [...impactAreas.map((area) => area.label), ...(ustawa.tagi ?? [])],
-          summary: ustawa.ai_w_skrocie ?? ustawa.opis_ludzki,
-          walletLabel: wallet.label,
-          walletLevel: wallet.level,
-        }}
-      />
+
 
       <WatchUstawaButton
         ustawaId={ustawa.id}
@@ -247,15 +259,25 @@ export default async function UstawaPage({ params }: UstawaPageProps) {
 
         <p className="mt-3 text-sm leading-relaxed text-white/70">
           Podsumowania i wskaźnik wpływu powstają automatycznie i mają charakter pomocniczy.
-          Wiążąca jest wyłącznie treść druku sejmowego.
+          Opis dotyczy pierwotnego projektu. Sprawdź późniejsze zmiany i ogłoszony tekst w źródłach.
         </p>
       </section>
 
+      <section className="panel stack">
+        <h2 className="section-title">Dokumenty źródłowe</h2>
+        <p className="muted">Projekt pokazuje propozycję autora. Sprawozdania komisji mogą zawierać zmiany lub zalecenia. Sprawdź każdy dokument w oryginale.</p>
+        <div className="hrow">{reports.map((r,i)=>
+          <a className="action" key={r} target="_blank" rel="noreferrer" href={"/api/druk/"+encodeURIComponent(r)}>
+            {i===0?"Projekt":"Sprawozdanie"} · druk {r} ↗
+          </a>)}</div>
+        {!process&&<p className="muted">Nie udało się odświeżyć przebiegu prac w Sejmie. Wyświetlamy dane z ostatniej synchronizacji.</p>}
+      </section>
+      <AskBill key={reports.join("/")} num={ustawa.numer_druku} reports={reports}/>
       <GlosObywateli printNum={ustawa.numer_druku} />
 
       <UstawaWatchedVotes
         ustawaId={ustawa.id}
-        hasVoting={hasReachedVoting(ustawa.etap_legislacyjny)}
+        hasVoting={hasReachedVoting(ustawa.etap_legislacyjny)||stages.some(s=>!!s.voting)}
       />
 
       <section aria-labelledby="metryka" className="flex flex-col gap-4">
@@ -267,6 +289,18 @@ export default async function UstawaPage({ params }: UstawaPageProps) {
         </div>
 
         <LegislativeProgress etap={ustawa.etap_legislacyjny} />
+        <p className="muted">Ostatnia aktualizacja {formatUstawaDate(process?.changeDate||ustawa.zaktualizowano_at)} · <Link className="link" href="/przewodnik">Co oznaczają te etapy?</Link></p>
+        {stages.length?<details className="panel">
+          <summary>Przebieg prac i powiązane druki ({stages.length})</summary>
+          <ol className="timeline">{stages.map((s,i)=><li className="stack" key={i}>
+            {s.date&&<time className="muted">{formatUstawaDate(s.date)}</time>}
+            <b>{s.stageName||s.voting?.topic||"Czynność w toku prac"}</b>
+            {s.comment&&<p>{s.comment}</p>}
+            {s.printNumber&&<a className="link" href={"/api/druk/"+encodeURIComponent(s.printNumber)} target="_blank" rel="noreferrer">Otwórz druk {s.printNumber} ↗</a>}
+            {s.voting?.sitting&&s.voting.votingNumber?<Link href={"/glosowania/"+s.voting.sitting+"/"+s.voting.votingNumber} className="link">{s.voting.topic||"Wynik głosowania"} →</Link>:null}
+          </li>)}</ol>
+        </details>:<p className="muted">Brak szczegółowej osi czasu w danych Sejmu.</p>}
+        <a className="link" href={"https://www.sejm.gov.pl/Sejm10.nsf/PrzebiegProc.xsp?nr="+encodeURIComponent(ustawa.numer_druku)} target="_blank" rel="noreferrer">Historia prac na stronie Sejmu ↗</a>
 
         <article className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/15">
           <dl>
@@ -321,6 +355,19 @@ export default async function UstawaPage({ params }: UstawaPageProps) {
           Zobacz dane źródłowe druku w API Sejmu
         </a>
       </section>
+      <ShareButton
+        className="w-full"
+        card={{
+          type: "ustawa",
+          title: shortenTitle(plainTitle(ustawa.tytul_oficjalny), 120),
+          impactLabel,
+          tags: [...impactAreas.map((area) => area.label), ...(ustawa.tagi ?? [])],
+          summary: ustawa.ai_w_skrocie,
+          walletLabel: wallet.label,
+          walletLevel: wallet.level,
+        }}
+      />
+      <Link className="link" href={"/zglos?path=/ustawy/"+ustawa.id}>Zgłoś błąd w opisie</Link>
     </div>
   );
 }

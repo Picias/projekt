@@ -1,3 +1,4 @@
+import { alignment, percent } from "@/lib/civic";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { AttendanceComparison } from "@/lib/sejm-attendance";
 import {
@@ -42,6 +43,8 @@ type InterpelacjaRow = {
 };
 
 export type MpProfileBundle = {
+  club: ReturnType<typeof alignment>;
+  refreshed: string | null;
   stats: MpProfileStats;
   comparison: AttendanceComparison;
   interpellations: InterpellationItem[];
@@ -150,10 +153,10 @@ export async function fetchAttendanceComparisonFromDb(
     club: clubPercent,
     clubName,
     sejm: sejmPercent,
-    partial: !hasAnyData,
+    partial: mpPercent == null || sejmPercent == null || (Boolean(clubName) && clubPercent == null),
     fallbackMessage: hasAnyData
       ? null
-      : "Brak zsynchronizowanych danych porównawczych. Uruchom /api/sync-details.",
+      : "Brak danych porównawczych.",
   };
 }
 
@@ -212,6 +215,8 @@ export async function fetchMpProfileBundleFromDb(
   const glosowania = glosowaniaResponse;
   const interpelacje = (interpelacjeResponse.data ?? []) as InterpelacjaRow[];
   const interpellationsTotal = interpelacjeCountResponse.count ?? interpelacje.length;
+  const knownCount = interpelacjeCountResponse.count ?? (interpelacje.length || null);
+  const attendance = frekwencja ? percent(frekwencja.uczestniczyl_w, frekwencja.total_glosowan) : null;
 
   const recentVotes = glosowania.map(mapGlosowanieToVote);
   const voteDetails: Record<string, VotingDeepDive> = {};
@@ -225,29 +230,30 @@ export async function fetchMpProfileBundleFromDb(
 
   const stats: MpProfileStats = frekwencja
     ? {
-        attendancePercent: frekwencja.frekwencja_procent,
+        attendancePercent: attendance,
         totalVotings: frekwencja.total_glosowan,
         participatedVotings: frekwencja.uczestniczyl_w,
-        interpellationCount: interpellationsTotal,
-        interpellationApproximate: false,
+        interpellationCount: knownCount,
+        interpellationApproximate: knownCount !== null && interpelacjeCountResponse.count === null,
         recentVotes,
-        partial: false,
+        partial: attendance === null || interpelacjeCountResponse.count === null,
         fallbackMessage: null,
       }
     : {
         ...createEmptyMpProfileStats(
           hasSyncedData
             ? null
-            : "Brak zsynchronizowanych statystyk. Uruchom GET /api/sync-details?posel_id=" +
-                mpId,
+            : "Statystyki są chwilowo niedostępne.",
         ),
-        interpellationCount: interpellationsTotal > 0 ? interpellationsTotal : null,
-        interpellationApproximate: false,
+        interpellationCount: knownCount,
+        interpellationApproximate: knownCount !== null && interpelacjeCountResponse.count === null,
         recentVotes,
       };
 
   return {
     stats,
+    club: alignment(glosowania),
+    refreshed: frekwencjaResponse.data?.zaktualizowano_at ?? null,
     comparison,
     interpellations: interpelacje.map(mapInterpelacja),
     interpellationsTotal,

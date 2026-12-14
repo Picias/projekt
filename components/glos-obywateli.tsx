@@ -151,6 +151,7 @@ export default function GlosObywateli({
   const [userVote, setUserVote] = useState<TypGlosu | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<TypGlosu | null>(null);
+  const [unavailable,fail]=useState(false);
   const [blad, setBlad] = useState(false);
   const [justVoted, setJustVoted] = useState(false);
 
@@ -165,9 +166,9 @@ export default function GlosObywateli({
         );
 
         if (!response.ok) {
-          return;
+          if(!cancelled)fail(true);return;
         }
-
+        if(!cancelled)fail(false);
         const data = (await response.json()) as {
           wyniki?: WynikiSondy;
           userVote?: TypGlosu | null;
@@ -178,7 +179,7 @@ export default function GlosObywateli({
           setUserVote(data.userVote ?? null);
         }
       } catch {
-        // Nieudany odczyt zostawia sondę bez głosów — paski na 0%.
+        if(!cancelled)fail(true);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -244,6 +245,7 @@ export default function GlosObywateli({
 
   const compact = variant === "compact";
 
+  if(unavailable)return <p className="panel muted">Wyniki sondy są chwilowo niedostępne.</p>;
   if (loading) {
     const skeleton = (
       <div
@@ -301,7 +303,7 @@ export default function GlosObywateli({
   const loginHint =
     user === null ? (
       <p className="text-sm text-white/75">
-        Głosowanie wymaga konta — zakładasz je w pół minuty, a Twój głos trafi do sondy.
+        Zaloguj się, aby wziąć udział w sondzie.
       </p>
     ) : null;
 
@@ -347,8 +349,7 @@ export default function GlosObywateli({
             Jak Ty zagłosował(a)byś nad tym projektem?
           </p>
           <p className="mt-1 text-sm leading-relaxed text-white/75">
-            To sonda SejmON — nie zmienia wyniku w Sejmie, ale pokazuje posłom, co myślą
-            obywatele.
+            To dobrowolna sonda użytkowników SejmON. Jej wynik nie wpływa na głosowanie w Sejmie i nie reprezentuje ogółu obywateli.
           </p>
         </div>
 

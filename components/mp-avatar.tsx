@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { getInitials } from "@/lib/posel";
 
 type MpAvatarProps = {
@@ -26,7 +27,7 @@ export default function MpAvatar({
       className={`relative shrink-0 overflow-hidden rounded-full bg-navy-800 ${frameClassName} ${sizeClass}`}
     >
       {photoUrl ? (
-        <img
+        <Image width={128} height={128} unoptimized
           src={photoUrl}
           alt=""
           className="size-full object-cover object-top"

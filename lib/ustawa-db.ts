@@ -11,11 +11,12 @@ export async function fetchUstawaByParam(idOrNumer: string): Promise<Ustawa | nu
   const column = Number.isInteger(numericId) && idOrNumer.trim() !== "" ? "id" : "numer_druku";
   const value = column === "id" ? numericId : decodeURIComponent(idOrNumer);
 
-  const { data } = await supabaseAdmin
+  const { data,error } = await supabaseAdmin
     .from("ustawy")
     .select("*")
     .eq(column, value)
     .maybeSingle();
 
+  if(error) throw Error("Nie można pobrać druku.");
   return (data as Ustawa | null) ?? null;
 }

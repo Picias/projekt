@@ -1,3 +1,4 @@
+import {Retry} from "@/components/actions";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Users } from "lucide-react";
@@ -13,33 +14,13 @@ async function PoslowieList() {
   const { data, error } = await supabaseAdmin.from("poslowie").select("*");
 
   // Bez tego rozróżnienia błąd zapytania wygląda tak samo jak pusta baza.
-  if (error) {
-    return (
-      <div className="rounded-2xl border border-red-400/25 bg-red-500/10 p-5 text-sm text-red-200">
-        <p className="font-semibold text-red-100">Nie udało się pobrać listy posłów</p>
-        <p className="mt-2">{error.message}</p>
-      </div>
-    );
-  }
+  if(error) return <Retry>Nie udało się pobrać listy posłów.</Retry>;
 
   // Sortujemy w aplikacji, bo klucz to nazwisko z osobnej kolumny, a nie
   // imie_nazwisko, po którym potrafi sortować Postgres.
   const poslowie = sortPoslowieByNazwisko((data ?? []).map(toPoselProfil));
 
-  if (poslowie.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-white/20 bg-white/5 p-5 text-sm text-white/70">
-        <p className="font-semibold text-white">Brak posłów w bazie</p>
-        <p className="mt-2">
-          Uruchom synchronizację pod adresem{" "}
-          <Link href="/api/sync-mps" className="text-sejm-green-light hover:underline">
-            /api/sync-mps
-          </Link>
-          .
-        </p>
-      </div>
-    );
-  }
+  if(!poslowie.length) return <Retry>Lista posłów jest chwilowo niedostępna.</Retry>;
 
   return <PoslowieBrowser poslowie={poslowie} />;
 }
@@ -66,7 +47,7 @@ function PoslowieListSkeleton() {
 export default function PoslowiePage() {
   return (
     <div className="flex flex-col gap-6 px-5 py-5">
-      <BackButton />
+      <div className="section-title"><BackButton /><Link href="/porownaj">Porównaj posłów →</Link></div>
 
       <div className="flex items-center gap-3">
         <span className="flex size-11 items-center justify-center rounded-xl bg-sejm-green/15 text-sejm-green-light">

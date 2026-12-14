@@ -5,8 +5,7 @@ import {
   SEJM_TERM,
 } from "@/lib/sejm-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { buildHumanSummary } from "@/lib/ustawa-human-summary";
-import { resolveStageKey, type StageKey } from "@/lib/ustawa";
+import { eliId, getAct, processStage, processUrl, type Process } from "@/lib/process";
 
 // API Sejmu przyjmuje limit i offset tylko na liście procesów legislacyjnych —
 // endpoint /prints zwraca całą kadencję jednym strzałem i nie da się go stronicować.
@@ -30,18 +29,6 @@ type SejmProcessHeader = {
   description?: string;
   passed?: boolean;
   displayAddress?: string;
-};
-
-type SejmProcessStage = {
-  stageName?: string;
-  children?: SejmProcessStage[];
-};
-
-type SejmProcessDetails = {
-  passed?: boolean;
-  displayAddress?: string;
-  closureDate?: string;
-  stages?: SejmProcessStage[];
 };
 
 type SejmPrint = {
@@ -126,86 +113,13 @@ export function resolveAutor(title: string, comments?: string | null): string | 
   return null;
 }
 
-function collectStageNames(stages: SejmProcessStage[] | undefined): string[] {
-  if (!stages || stages.length === 0) {
-    return [];
-  }
-
-  const names: string[] = [];
-
-  for (const stage of stages) {
-    if (stage.stageName) {
-      names.push(stage.stageName);
-    }
-
-    names.push(...collectStageNames(stage.children));
-  }
-
-  return names;
-}
-
-const STAGE_ORDER: StageKey[] = [
-  "projekt",
-  "komisje",
-  "sejm",
-  "senat",
-  "prezydent",
-  "opublikowana",
-];
-
-/**
- * Etap wyznaczamy z realnego procesu legislacyjnego: bierzemy najdalej
- * zaawansowany etap, jaki pojawił się w historii druku. Weto zapisujemy
- * osobno (zamiast spłaszczać je do "prezydent"), żeby filtr "Zawetowane"
- * mógł szukać słowa "weto" w kolumnie etap_legislacyjny.
- */
-async function resolveEtapLegislacyjny(process: SejmProcessHeader): Promise<string> {
-  // Adres publikacji w Dzienniku Ustaw kończy proces — tę informację mamy
-  // już w nagłówku, więc oszczędza zapytanie o szczegóły.
-  if (process.displayAddress) {
-    return "opublikowana";
-  }
-
-  const details = await fetchSejmJson<SejmProcessDetails>(
-    `${SEJM_API_BASE}/sejm/term${SEJM_TERM}/processes/${encodeURIComponent(process.number!)}`,
-    { revalidate: 0, timeoutMs: 10_000 },
-  );
-
-  if (!details) {
-    return process.passed ? "prezydent" : "projekt";
-  }
-
-  if (details.displayAddress) {
-    return "opublikowana";
-  }
-
-  let furthest = 0;
-  let furthestName = "";
-
-  for (const name of collectStageNames(details.stages)) {
-    const index = STAGE_ORDER.indexOf(resolveStageKey(name));
-
-    // Przy tym samym stopniu (np. dwa etapy u Prezydenta) bierzemy późniejszy
-    // opis — "Weto Prezydenta" ma wtedy pierwszeństwo przed samym przekazaniem.
-    if (index >= furthest) {
-      furthest = index;
-      furthestName = name;
-    }
-  }
-
-  if (furthestName.toLowerCase().includes("weto")) {
-    return furthestName;
-  }
-
-  const prezydentIndex = STAGE_ORDER.indexOf("prezydent");
-
-  // Flaga passed oznacza uchwalenie — bez weta to czekanie na prezydenta,
-  // nawet gdy lista etapów z API nie doszła jeszcze do tego stopnia.
-  if ((process.passed || details.passed) && furthest < prezydentIndex) {
-    return "prezydent";
-  }
-
-  return STAGE_ORDER[furthest];
+async function resolveProcess(p:SejmProcessHeader, withDates:boolean) {
+  const details = eliId(p) ? p : await fetchSejmJson<Process>(processUrl(p.number!), {revalidate:0, timeoutMs:10000});
+  if (!details) return null;
+  const eli = eliId(details);
+  const act = withDates && eli ? await getAct(eli) : null;
+  if(withDates && eli && !act)return null;
+  return {etap_legislacyjny:processStage(details), ...(withDates ? {eli, data_wejscia:act?.entryIntoForce ?? null} : {})};
 }
 
 /**
@@ -334,29 +248,7 @@ export async function syncUstawy(options: {
 
   const printIndex = await fetchPrintIndex();
 
-  // Podsumowania są kosztowne do wygenerowania i z czasem będą pochodzić
-  // z modelu, więc raz opisanych druków nie nadpisujemy bez wyraźnej prośby.
-  const { data: existing, error: existingError } = await supabaseAdmin
-    .from("ustawy")
-    .select("numer_druku, opis_ludzki")
-    .not("opis_ludzki", "is", null)
-    .range(0, 9999);
-
-  if (existingError) {
-    return {
-      status: "error",
-      synced: 0,
-      summariesGenerated: 0,
-      drukiFromApi: processes.length,
-      numery: [],
-      message: existingError.message,
-    };
-  }
-
-  const alreadyDescribed = new Set(
-    (existing ?? []).map((row) => (row as { numer_druku: string }).numer_druku),
-  );
-
+  const {error:dateError}=await supabaseAdmin.from("ustawy").select("eli,data_wejscia").limit(1);
   const timestamp = new Date().toISOString();
 
   const rows = await mapWithConcurrency(
@@ -368,6 +260,8 @@ export async function syncUstawy(options: {
       const autor = resolveAutor(tytul, process.comments);
       const print = printIndex.get(numerDruku);
 
+      const state=await resolveProcess(process,!dateError);
+      if(!state) return null;
       const row: UstawaMetadataRow = {
         numer_druku: numerDruku,
         tytul_oficjalny: tytul,
@@ -377,45 +271,25 @@ export async function syncUstawy(options: {
           process.processStartDate ??
           process.documentDate ??
           null,
-        etap_legislacyjny: await resolveEtapLegislacyjny(process),
+        ...state,
         pdf_url: print?.pdfUrl ?? null,
         zaktualizowano_at: timestamp,
       };
 
-      const keepExistingSummary =
-        alreadyDescribed.has(numerDruku) && !options.refreshSummaries;
-
-      return keepExistingSummary
-        ? row
-        : { ...row, ...buildHumanSummary({ title: tytul, autor }) };
+      return row;
     },
   );
 
   // Kolumny tagi celowo nie ma w zapisie — wypełni ją warstwa AI, a wysłanie
   // pustej tablicy kasowałoby jej wynik przy każdej synchronizacji.
-  const withSummary = rows.filter((row) => "opis_ludzki" in row);
-  const metadataOnly = rows.filter((row) => !("opis_ludzki" in row));
-  const summariesGenerated = withSummary.length;
-
-  const summaryError = await upsertInChunks(withSummary);
-
-  if (summaryError) {
-    return {
-      status: "error",
-      synced: 0,
-      summariesGenerated: 0,
-      drukiFromApi: processes.length,
-      numery,
-      message: summaryError,
-    };
-  }
-
-  const metadataError = await upsertInChunks(metadataOnly);
+  const valid = rows.filter((r): r is NonNullable<typeof r> => r !== null);
+  const summariesGenerated = 0;
+  const metadataError = await upsertInChunks(valid);
 
   if (metadataError) {
     return {
       status: "error",
-      synced: withSummary.length,
+      synced: 0,
       summariesGenerated,
       drukiFromApi: processes.length,
       numery,
@@ -425,7 +299,8 @@ export async function syncUstawy(options: {
 
   return {
     status: "ok",
-    synced: rows.length,
+    synced: valid.length,
+    message: valid.length === rows.length ? undefined : "Pominięto druki bez potwierdzonych danych procesu.",
     summariesGenerated,
     drukiFromApi: processes.length,
     numery,

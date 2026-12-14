@@ -6,7 +6,6 @@ import { useState } from "react";
 import { Loader2, LogIn, LogOut, UserRound } from "lucide-react";
 
 import AdminSyncUstawy from "@/components/admin-sync-ustawy";
-import BackButton from "@/components/back-button";
 import { useAuthUser } from "@/lib/use-auth-user";
 import { createBrowserSupabase } from "@/lib/supabase-browser";
 
@@ -25,9 +24,9 @@ export default function WiecejView({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <div className="flex flex-col gap-6 px-5 py-5">
-      <BackButton />
 
-      <h1 className="text-3xl font-bold leading-tight">Więcej</h1>
+
+      <h1 className="text-3xl font-bold leading-tight">Mój Sejm</h1>
 
       <section className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
         <div className="flex items-center gap-3">
@@ -51,10 +50,10 @@ export default function WiecejView({ isAdmin }: { isAdmin: boolean }) {
         ) : user ? (
           <div className="mt-4 flex flex-col gap-2">
             <Link
-              href="/onboarding"
+              href="/profil?next=/wiecej"
               className="rounded-xl bg-white/5 px-4 py-3 text-center text-sm font-semibold text-white ring-1 ring-white/10 hover:bg-white/10"
             >
-              Edytuj profil demograficzny
+              Dane dodatkowe (opcjonalne)
             </Link>
             <button
               type="button"

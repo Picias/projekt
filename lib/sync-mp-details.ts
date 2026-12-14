@@ -1,7 +1,6 @@
 import {
   calculateAttendance,
   fetchRecentVotes,
-  formatVoteLabel,
   type VotingStat,
 } from "@/lib/mp-stats";
 import {
@@ -14,7 +13,7 @@ import {
   SEJM_TERM,
 } from "@/lib/sejm-api";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import type { VotingDetails } from "@/lib/sejm-voting";
+import { resolveClubLine, resolveVotingOutcome, type VotingDetails } from "@/lib/sejm-voting";
 
 const SYNC_CONCURRENCY = 3;
 const INTERPELLATION_PAGE_SIZE = 50;
@@ -65,75 +64,6 @@ function resolveInterpellationStatus(item: SejmInterpellation): string {
   }
 
   return "oczekuje";
-}
-
-function resolveOutcomeLabel(details: VotingDetails): string {
-  const yes = details.yes ?? 0;
-  const no = details.no ?? 0;
-  const majority = details.majorityVotes ?? Math.floor((yes + no) / 2) + 1;
-
-  if (yes >= majority && yes > no) {
-    return "passed";
-  }
-
-  if (no >= majority && no > yes) {
-    return "rejected";
-  }
-
-  if (yes > no) {
-    return "passed";
-  }
-
-  if (no > yes) {
-    return "rejected";
-  }
-
-  return "inconclusive";
-}
-
-function resolveClubLineFromDetails(
-  details: VotingDetails,
-  club: string,
-): { line: string | null; label: string } {
-  const clubVotes = (details.votes ?? []).filter(
-    (entry) =>
-      entry.club === club &&
-      entry.vote !== "ABSENT" &&
-      entry.vote !== "PRESENT" &&
-      entry.vote !== "NO_VOTE",
-  );
-
-  if (clubVotes.length === 0) {
-    return { line: null, label: "Brak danych klubowych" };
-  }
-
-  const tally = new Map<string, number>();
-
-  for (const entry of clubVotes) {
-    tally.set(entry.vote, (tally.get(entry.vote) ?? 0) + 1);
-  }
-
-  let topVote: string | null = null;
-  let topCount = 0;
-
-  for (const [vote, count] of tally.entries()) {
-    if (count > topCount) {
-      topVote = vote;
-      topCount = count;
-    }
-  }
-
-  if (!topVote) {
-    return { line: null, label: "Brak danych klubowych" };
-  }
-
-  const tied = [...tally.entries()].filter(([, count]) => count === topCount);
-
-  if (tied.length > 1) {
-    return { line: null, label: "Klub głosował mieszanie" };
-  }
-
-  return { line: topVote, label: formatVoteLabel(topVote) };
 }
 
 async function fetchInterpellationsForMp(mpId: number): Promise<SejmInterpellation[]> {
@@ -191,11 +121,8 @@ async function syncMpFrekwencja(mpId: number): Promise<boolean> {
 
 async function syncMpGlosowania(
   mpId: number,
-  clubName: string | null,
 ): Promise<number> {
   const recentVotes = await fetchRecentVotes(mpId, SEJM_RECENT_VOTES_LIMIT);
-
-  await supabaseAdmin.from("posel_glosowania").delete().eq("posel_id", mpId);
 
   if (recentVotes.length === 0) {
     return 0;
@@ -215,13 +142,14 @@ async function syncMpGlosowania(
     let zgodnoscKlubowa: boolean | null = null;
 
     if (details) {
-      wynik = resolveOutcomeLabel(details);
+      wynik = resolveVotingOutcome(details).outcome;
       glosyZa = details.yes ?? null;
       glosyPrzeciw = details.no ?? null;
       glosyWstrzymal = details.abstain ?? null;
 
-      if (clubName) {
-        const { line } = resolveClubLineFromDetails(details, clubName);
+      const actualClub = details.votes?.find(r => r.MP === mpId)?.club;
+      if (actualClub && !/^niez/i.test(actualClub)) {
+        const { line } = resolveClubLine(details.votes ?? [], actualClub);
         liniaKlubu = line;
         zgodnoscKlubowa =
           line &&
@@ -251,7 +179,7 @@ async function syncMpGlosowania(
     };
   });
 
-  const { error } = await supabaseAdmin.from("posel_glosowania").insert(rows);
+  const { error } = await supabaseAdmin.from("posel_glosowania").upsert(rows,{onConflict:"posel_id,sitting,numer_glosowania"});
 
   if (error) {
     return 0;
@@ -264,7 +192,6 @@ async function syncMpInterpelacje(mpId: number): Promise<number> {
   const items = await fetchInterpellationsForMp(mpId);
 
   if (items.length === 0) {
-    await supabaseAdmin.from("interpelacje").delete().eq("posel_id", mpId);
     return 0;
   }
 
@@ -277,11 +204,10 @@ async function syncMpInterpelacje(mpId: number): Promise<number> {
     odbiorca: item.to?.join(", ") ?? null,
   }));
 
-  await supabaseAdmin.from("interpelacje").delete().eq("posel_id", mpId);
 
   for (let offset = 0; offset < rows.length; offset += SEJM_DEFAULT_LIST_LIMIT) {
     const chunk = rows.slice(offset, offset + SEJM_DEFAULT_LIST_LIMIT);
-    const { error } = await supabaseAdmin.from("interpelacje").insert(chunk);
+    const { error } = await supabaseAdmin.from("interpelacje").upsert(chunk,{onConflict:"id,posel_id"});
 
     if (error) {
       return offset;
@@ -293,7 +219,6 @@ async function syncMpInterpelacje(mpId: number): Promise<number> {
 
 export async function syncMpDetails(
   mpId: number,
-  clubName: string | null,
 ): Promise<SyncMpResult> {
   const errors: string[] = [];
 
@@ -306,7 +231,7 @@ export async function syncMpDetails(
   let glosowania = 0;
 
   try {
-    glosowania = await syncMpGlosowania(mpId, clubName);
+    glosowania = await syncMpGlosowania(mpId);
   } catch {
     errors.push("glosowania");
   }
@@ -444,7 +369,7 @@ export async function syncMpDetailsBatch(options: {
   }
 
   const results = await mapWithConcurrency(mpRows, SYNC_CONCURRENCY, async (mp) =>
-    syncMpDetails(mp.id, mp.partia),
+    syncMpDetails(mp.id),
   );
 
   let aggregatesUpdated = false;
@@ -511,7 +436,7 @@ export async function syncAllMpDetails(): Promise<SyncAllDetailsResult> {
   const results: SyncMpResult[] = [];
 
   for (const mp of poslowie) {
-    results.push(await syncMpDetails(mp.id, mp.partia));
+    results.push(await syncMpDetails(mp.id));
   }
 
   const aggregatesUpdated = await recomputeFrekwencjaAggregates();
