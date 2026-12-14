@@ -118,7 +118,7 @@ export function resolveAutor(title: string, comments?: string | null): string | 
 async function resolveProcess(p:SejmProcessHeader, withDates:boolean) {
   const details = eliId(p) ? p : await fetchSejmJson<Process>(processUrl(p.number!), {revalidate:0, timeoutMs:10000});
   if (!details) return null;
-  const eli = eliId(details);
+  const eli = eliId(details,p.number);
   const act = withDates && eli ? await getAct(eli) : null;
   if(withDates && eli && !act)return null;
   return {etap_legislacyjny:processStage(details), ...(withDates ? {eli, data_wejscia:act?.entryIntoForce ?? null} : {})};

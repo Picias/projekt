@@ -4,7 +4,8 @@ import {completeBallots} from "../lib/compass";
 import {documentKind,isBill,matchesDocument,publicDescription,topicName} from "../lib/documents";
 import {dilemmas,valuesResult} from "../lib/values";
 import {simulate,outliers} from "../lib/lab";
-import {stageFor} from "../lib/process";
+import {stageFor,groupByAct,matchesAct,entrySource} from "../lib/process";
+import {unchangedReport} from "../lib/evidence";
 import {voteMeaning} from "../lib/civic";
 import test from "node:test";
 import {freezerCutoffIsoDate} from "../lib/ustawa-filters";
@@ -43,6 +44,41 @@ test("Etap końcowy z rozstrzygnięciem odróżnia odrzucenie od samego wniosku"
 test("Zamrażarka przesuwa granicę o północy w Polsce",()=>{
   assert.equal(freezerCutoffIsoDate(new Date("2026-06-30T21:59:59Z")), "2026-01-01");
   assert.equal(freezerCutoffIsoDate(new Date("2026-06-30T22:00:00Z")), "2026-01-02");
+});
+test("Korekta ELI dotyczy tylko błędnej pary druku i publikacji",()=>{
+  assert.equal(eliId({ELI:"DU/2023/2778"},"127"),"DU/2023/2777");
+  assert.equal(eliId({displayAddress:"Dz.U. 2025 poz. 475"},"2245"),"DU/2026/475");
+  assert.equal(eliId({ELI:"DU/2023/2778"},"128"),"DU/2023/2778");
+  assert.equal(eliId({ELI:"DU/2026/475"},"2245"),"DU/2026/475");
+  const id="DU/2026/475";
+  assert.equal(matchesAct(id,{type:"Ustawa",ELI:id}),true);
+  assert.equal(matchesAct(id,{type:"Rozporządzenie",ELI:id}),false);
+  assert.equal(matchesAct(id,{type:"Ustawa",ELI:"DU/2025/475"}),false);
+  assert.equal(entrySource("DU/2024/1688")?.date,"2025-10-12");
+  assert.equal(entrySource("DU/2025/1446")?.date,"2025-11-06");
+  assert.equal(entrySource("DU/2026/475"),undefined);
+});
+test("Kalendarz łączy druki tej samej ustawy i zachowuje osobne pozycje bez ELI",()=>{
+  const rows=["DU/2026/1",null,"DU/2026/1","DU/2026/2",null].map((eli,id)=>({eli,id}));
+  assert.deepEqual(groupByAct(rows).map(group=>group.map(r=>r.id)),[[0,2],[1],[3],[4]]);
+});
+test("Analiza nie uznaje wady poprzednich przepisów za zastrzeżenie do projektu",()=>{
+  const pages=["Odesłanie do nieobowiązującego przepisu skutkuje luką w prawie.","Komisja nie zgłasza zastrzeżeń do projektu.","Komisja zgłasza zastrzeżenia do projektu z powodu kosztów."].map((text,num)=>({text,num:num+1}));
+  const docs=[{number:"2126",url:"https://example.test/2126.pdf",truncated:false,pages}];
+  const passages=sourcePassages(docs);
+  const raw=passages.map(p=>({id:p.id,section:"przeciw",text:p.quote}));
+  assert.deepEqual(evidenceFromPassages(raw,docs,"argumenty",passages).map(i=>i.page),[3]);
+  const [accepted]=evidenceFromPassages([{id:3,section:"przeciw",text:"Dopisek modelu."}],docs,"argumenty",passages);
+  assert.equal(accepted.text,pages[2].text);
+});
+test("Sprawozdanie bez poprawek wymaga wskazania konkretnego druku",()=>{
+  const text="Komisja wnosi: Wysoki Sejm uchwalić raczy projekt ustawy z druku nr 2126 bez poprawek.";
+  const report={number:"3277",url:"https://example.test/3277.pdf",truncated:false,pages:[{num:1,text}]};
+  const first={...report,number:"2126"};
+  assert.equal(unchangedReport([first,report])?.url,report.url+"#page=1");
+  assert.equal(unchangedReport([{...first,number:"212"},report]),null);
+  assert.equal(unchangedReport([first,{...report,truncated:true}]),null);
+  assert.equal(unchangedReport([first,{...report,pages:[{num:1,text:text.replace("bez poprawek","z poprawkami")}]}]),null);
 });
 test("Próg z API jest ważniejszy niż porównanie za i przeciw",()=>{
   assert.equal(resolveVotingOutcome({...counts,majorityVotes:231,majorityType:"SIMPLE_MAJORITY"}).outcome,"rejected");

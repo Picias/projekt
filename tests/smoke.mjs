@@ -31,7 +31,7 @@ const api={
   "/clubs/KL/members":[{id:1,lastFirstName:"Przykład Jan"}],
   "/MP/1":{id:1,email:"test@example.invalid"},
   "/processes/30":{ELI:"DU/2025/620",stages:[{stageName:"Sprawozdanie komisji",date:today,printNumber:"34"}]},
-  "/eli/acts/DU/2025/620":{promulgation:"2025-05-12",entryIntoForce:"2025-06-01"},
+  "/eli/acts/DU/2025/620":{type:"Ustawa",ELI:"DU/2025/620",promulgation:"2025-05-12",entryIntoForce:"2025-06-01"},
   "/votings":[{proceeding:3,date:today}],"/votings/3":[vote],"/votings/3/4":vote,
   "/votings/search":[vote],
   "/votings/3/5":{sitting:3,votingNumber:5,title:"Wybór",kind:"ON_LIST",votingOptions:[{option:"Opcja testowa",votes:77}]},
@@ -123,6 +123,9 @@ try{
   assert.equal(unexpectedWrites,0);
   assert.equal(failures,0);
   console.log(pages.length+" pages, 4 form checks, 1 outage. No external writes.");
+}catch(error){
+  console.error(error);
+  process.exitCode=1;
 }finally{
   if(server) {server.closeAllConnections();server.close()}
   if(app)await app.close();

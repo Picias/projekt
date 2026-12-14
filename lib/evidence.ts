@@ -24,6 +24,25 @@ export const modes = {
 export type Mode=keyof typeof modes;
 const clean=(s:string)=>s.replace(/\s+/g," ").trim();
 
+export function unchangedReport(docs:DocumentPages[]){
+  if(docs.length!==2||!/^\d{1,7}(?:-[a-zA-Z0-9]+)?$/.test(docs[0].number))return null;
+  const report=docs[1];
+  if(report.truncated||report.pages.length!==1)return null;
+  const page=report.pages[0];
+  const text=clean(page.text);
+  const match=text.match(/uchwalić raczy projekt ustawy z druku nr (\d+(?:-[a-zA-Z0-9]+)?) bez poprawek\./i);
+  if(!match||match[1]!==docs[0].number||!text.includes("wnosi:"))return null;
+  return {number:report.number,page:page.num,quote:match[0],url:report.url+"#page="+page.num};
+}
+
+// Krytyka wcześniejszych przepisów w uzasadnieniu nie jest sprzeciwem wobec projektu.
+function mentionsObjection(quote:string){
+  const s=quote.toLocaleLowerCase("pl");
+  if(/bez zastrzeżeń|nie (?:wnosi|zgłasza|budzi)\S* (?:\S+ ){0,2}(?:zastrzeżeń|wątpliwości|uwag)/u.test(s))return false;
+  return /projekt|proponowan|propozycj|nowelizacj|przewidzian[ey] zmian/u.test(s)
+    && /zastrzeże|sprzeciw|krytyk|negatywn|narusz|niezgodn|wątpliwoś|ryzyk|odrzuceni|nie popier|przeciwn/u.test(s);
+}
+
 // Model wybiera identyfikator. Cytat i numer strony odczytujemy z oryginalnego PDF.
 export function sourcePassages(docs:DocumentPages[]){
   let id=0;
@@ -49,7 +68,8 @@ export function evidenceFromPassages(raw:unknown, docs:DocumentPages[], mode:Mod
   if(!Array.isArray(raw))return [];
   return citedItems(raw.flatMap(item=>{
     const p=Number.isInteger(item?.id)?passages[item.id-1]:undefined;
-    return p&&item.id===p.id?[{...p,section:item.section,text:item.text}]:[];
+    // Przy argumentach pokazujemy sam cytat. Model wybiera fragment i stronę sporu.
+    return p&&item.id===p.id?[{...p,section:item.section,text:mode==="argumenty"?p.quote:item.text}]:[];
   }),docs,mode);
 }
 
@@ -74,6 +94,7 @@ export function citedItems(raw:unknown, docs:DocumentPages[], mode:Mode): Eviden
     if(mode==="wersje" && source!==(section==="wczesniej"?0:1))continue;
     const doc=docs[source], original=doc?.pages.find(p=>p.num===page);
     const snippet=clean(quote);
+    if(section==="przeciw"&&!mentionsObjection(snippet))continue;
     if(!original||snippet.length<12||snippet.length>300||!clean(original.text).includes(snippet))continue;
     if(items.filter(i=>i.section===section).length>=3 ||
        items.some(i=>i.section===section && i.page===page && i.quote===snippet))continue;

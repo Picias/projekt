@@ -7,7 +7,7 @@ import {voteKind} from "@/lib/civic";
 import { AskBill } from "@/components/ask-bill";
 import { Save, Listen, Retry } from "@/components/actions";
 import Link from "next/link";
-import { legislativeRecord, processUrl, stageFor, reportNumbers, actUrl } from "@/lib/process";
+import { legislativeRecord, processUrl, stageFor, reportNumbers, actUrl, entrySource } from "@/lib/process";
 import { dayInWarsaw } from "@/lib/civic";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
@@ -173,6 +173,7 @@ export default async function UstawaPage({ params }: UstawaPageProps) {
   const current=getStageLabel(ustawa.etap_legislacyjny);
   const reference=eli??stored.eli;
   const entry=act?.entryIntoForce??(eli&&eli!==stored.eli?null:stored.data_wejscia);
+  const basis=reference?entrySource(reference):undefined;
   const reports=reportNumbers(ustawa.numer_druku,stages);
   const audio=[title,current,brief?.summary||description||ustawa.ai_w_skrocie,ustawa.ai_kogo_dotyczy,ustawa.ai_co_zmienia,ustawa.ai_skad_pieniadze].filter(Boolean).join(". ");
 
@@ -231,6 +232,7 @@ export default async function UstawaPage({ params }: UstawaPageProps) {
         <p className="overline">Dziennik Ustaw</p>
         <h2>{entry?(entry>dayInWarsaw()?"Wejście w życie zaplanowano na ":"Data wejścia w życie · ")+formatUstawaDate(entry):"Data wejścia w życie niepotwierdzona"}</h2>
         {act?.promulgation&&<p>Ogłoszono {formatUstawaDate(act.promulgation)}</p>}
+        {basis&&basis.date===entry&&<a className="link" href={basis.url} target="_blank" rel="noreferrer">{basis.label} ↗</a>}
         <p className="muted">{act?.comments||"Poszczególne przepisy mogą mieć inne terminy. Sprawdź aktualny tekst i wyjątki."}</p>
         {act?.status&&<p>{act.status}</p>}
         <a className="link" href={actUrl(reference)} target="_blank" rel="noreferrer">Otwórz akt {reference} ↗</a>

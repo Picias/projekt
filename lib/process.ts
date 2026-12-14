@@ -4,15 +4,31 @@ import { resolveStageKey } from "./ustawa";
 
 export type Stage = {date?:string; stageName?:string; stageType?:string; comment?:string; proposal?:string; printNumber?:string; children?:Stage[]; voting?:{sitting:number;votingNumber:number;topic?:string}};
 export type Process = {description?:string; documentTypeEnum?:string;ELI?:string; eLI?:string; displayAddress?:string; closureDate?:string; changeDate?:string; passed?:boolean; stages?:Stage[]};
-export type Act = {entryIntoForce?:string; promulgation?:string; comments?:string; status?:string; inForce?:string; title?:string};
+export type Act = {type?:string;ELI?:string;entryIntoForce?:string; promulgation?:string; comments?:string; status?:string; inForce?:string; title?:string};
 export function flattenStages(stages:Stage[]=[]): Stage[] {
   return stages.flatMap(stage => [stage,...flattenStages(stage.children??[])]);
 }
-export function eliId(p:Process) {
+export function eliId(p:Process, printNumber?:string) {
   const eli = p.ELI ?? p.eLI ?? "";
-  if (/^DU\/\d{4}\/\d+$/.test(eli)) return eli;
   const match=p.displayAddress?.match(/Dz\.?\s*U\.?\s*(\d{4}).*?poz\.?\s*(\d+)/i);
-  return match ? "DU/"+match[1]+"/"+match[2] : null;
+  const id=/^DU\/\d{4}\/\d+$/.test(eli)?eli:match?"DU/"+match[1]+"/"+match[2]:null;
+  // Druk 127 X kadencji wskazuje na obwieszczenie o transporcie.
+  // Ustawa z 21.12.2023 https://eli.gov.pl/eli/DU/2023/2777/ogl
+  if(SEJM_TERM===10 && printNumber==="127" && id==="DU/2023/2778")return "DU/2023/2777";
+  // W metadanych druku 2245 podano poprzedni rok. https://eli.gov.pl/eli/DU/2026/475/ogl
+  if(SEJM_TERM===10 && printNumber==="2245" && id==="DU/2025/475")return "DU/2026/475";
+  return id;
+}
+
+export function groupByAct<T extends {id:number;eli:string|null}>(rows:T[]){
+  const groups=new Map<string,T[]>();
+  for(const row of rows){
+    const key=row.eli||"druk-"+row.id;
+    const group=groups.get(key);
+    if(group)group.push(row);
+    else groups.set(key,[row]);
+  }
+  return [...groups.values()];
 }
 export function processStage(p:Process) {
   if (eliId(p)) return "opublikowana";
@@ -42,8 +58,25 @@ export function processStage(p:Process) {
   return "projekt";
 }
 export const processUrl=(num:string)=>SEJM_API_BASE+"/sejm/term"+SEJM_TERM+"/processes/"+encodeURIComponent(num);
-export function getAct(id:string) {
-  return fetchSejmJson<Act>(SEJM_API_BASE+"/eli/acts/"+id,{revalidate:21600,timeoutMs:4500});
+export function matchesAct(id:string,act:Act){
+  return act.type==="Ustawa" && act.ELI===id;
+}
+// Główne terminy potwierdzone poza polem entryIntoForce w metadanych ELI.
+export function entrySource(id:string){
+  if(id==="DU/2024/1688")return {
+    date:"2025-10-12",label:"Art. 26 ustawy i art. 1 decyzji Komisji (UE) 2025/1544",
+    url:"https://eur-lex.europa.eu/eli/dec_impl/2025/1544/oj/pol"
+  };
+  if(id==="DU/2025/1446")return {
+    date:"2025-11-06",label:"Art. 2 ustawy · po upływie 14 dni od ogłoszenia 22 października 2025 r.",
+    url:"https://eli.gov.pl/api/acts/DU/2025/1446/text.pdf"
+  };
+}
+export async function getAct(id:string) {
+  const act=await fetchSejmJson<Act>(SEJM_API_BASE+"/eli/acts/"+id,{revalidate:21600,timeoutMs:4500});
+  if(!act)return null;
+  if(!matchesAct(id,act))return undefined;
+  return {...act,entryIntoForce:act.entryIntoForce||entrySource(id)?.date};
 }
 export const getProcess=cache((num:string)=>fetchSejmJson<Process>(processUrl(num),{revalidate:900,timeoutMs:4000}));
 export function stageFor(process:Process|null,stored:string){
@@ -51,9 +84,9 @@ export function stageFor(process:Process|null,stored:string){
 }
 export async function legislativeRecord(num:string) {
   const process = await getProcess(num);
-  const eli=process && eliId(process);
+  const eli=process && eliId(process,num);
   const act=eli ? await getAct(eli) : null;
-  return {process,eli,act,stages:flattenStages(process?.stages ?? [])};
+  return {process,eli:act===undefined?null:eli,act,stages:flattenStages(process?.stages ?? [])};
 }
 
 export function reportNumbers(num:string,stages:Stage[]) {

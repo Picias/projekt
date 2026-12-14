@@ -6,7 +6,8 @@ import {useState} from "react";
 import {sections,modes,type Evidence,type Mode} from "@/lib/evidence";
 
 const labels={zasady:"Przed i po",argumenty:"Argumenty",wersje:"Zmiany w pracach",pytanie:"Zadaj pytanie"};
-type Result={items?:Evidence[];excerpts?:Pick<Evidence,"number"|"page"|"quote"|"url">[];truncated?:boolean;error?:string;question?:string};
+type Excerpt=Pick<Evidence,"number"|"page"|"quote"|"url">;
+type Result={items?:Evidence[];excerpts?:Excerpt[];unchanged?:Excerpt;truncated?:boolean;error?:string;question?:string};
 export function AskBill({num,reports}:{num:string;reports:string[]}){
   const user=useAuthUser();
   const path=usePathname();
@@ -57,11 +58,15 @@ export function AskBill({num,reports}:{num:string;reports:string[]}){
     <div aria-live="polite" className="stack">{!busy&&answer&&(answer.error?<p>{answer.error}</p>:<>
       {mode==="pytanie"&&<b>{answer.question}</b>}
       {answer.truncated&&<p className="muted">Długi dokument. Analiza obejmuje tylko początkowe strony.</p>}
-      <div className={mode==="pytanie"?"stack":"two"}>{modes[mode].map(s=>{
+      {answer.unchanged?<article className="stack">
+        <b>Komisja wnosi o przyjęcie projektu bez poprawek</b>
+        <blockquote>„{answer.unchanged.quote}”</blockquote>
+        <a className="link" href={answer.unchanged.url} target="_blank" rel="noreferrer">Druk {answer.unchanged.number} · strona {answer.unchanged.page} ↗</a>
+      </article>:<div className={mode==="pytanie"?"stack":"two"}>{modes[mode].map(s=>{
         const entries=answer.items?.filter(i=>i.section===s);
         return <article key={s} className="stack"><b>{sections[s as keyof typeof sections]}</b>
-          {entries?.length?entries.map((i,n)=><div className="stack" key={n}><p>{i.text}</p><blockquote className="muted">„{i.quote}”</blockquote><a className="link" href={i.url} target="_blank" rel="noreferrer">Druk {i.number} · strona {i.page} ↗</a></div>):<p className="muted">Brak potwierdzenia w przeanalizowanym tekście.</p>}
-        </article>})}</div>
+          {entries?.length?entries.map((i,n)=><div className="stack" key={n}>{mode!=="argumenty"&&<p>{i.text}</p>}<blockquote className={mode==="argumenty"?"":"muted"}>„{i.quote}”</blockquote><a className="link" href={i.url} target="_blank" rel="noreferrer">Druk {i.number} · strona {i.page} ↗</a></div>):<p className="muted">Brak potwierdzenia w przeanalizowanym tekście.</p>}
+        </article>})}</div>}
       {!!answer.excerpts?.length&&<div className="stack">
         <b>Fragmenty zawierające słowa z pytania</b>
         <p>Nie udało się potwierdzić odpowiedzi AI. Te fragmenty wyszukaliśmy w dokumencie po słowach kluczowych.</p>
