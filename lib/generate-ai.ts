@@ -1,3 +1,4 @@
+import {mainPrintPdf} from "./print-pdf";
 import OpenAI, { APIError } from "openai";
 import { getData } from "pdf-parse/worker";
 import { PDFParse } from "pdf-parse";
@@ -49,11 +50,6 @@ export class GenerateAiError extends Error {
   }
 }
 
-function firstPdfAttachment(print: SejmPrint): string | null {
-  const attachments = print.attachments ?? [];
-  return attachments.find(name=>name===print.number+".pdf") ?? attachments.find((name) => name.toLowerCase().endsWith(".pdf")) ?? null;
-}
-
 export async function fetchPrintPdfUrl(numerDruku: string): Promise<string> {
   const print = await fetchSejmJson<SejmPrint>(
     `${SEJM_API_BASE}/sejm/term${SEJM_TERM}/prints/${encodeURIComponent(numerDruku)}`,
@@ -67,11 +63,11 @@ export async function fetchPrintPdfUrl(numerDruku: string): Promise<string> {
     );
   }
 
-  const attachment = firstPdfAttachment(print);
+  const attachment = mainPrintPdf(print);
 
   if (!attachment) {
     throw new GenerateAiError(
-      "API Sejmu nie udostępnia załącznika PDF dla tego druku.",
+      "Nie udało się wskazać głównego PDF. Sprawdź załączniki w Sejmie.",
       404,
     );
   }

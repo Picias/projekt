@@ -1,3 +1,5 @@
+import {completeBallots} from "./compass";
+import {isBill} from "./documents";
 import {cache} from "react";
 import {getSessionUserId} from "./supabase-server";
 import {supabaseAdmin as db} from "./supabase-admin";
@@ -21,13 +23,14 @@ export const myVotes=cache(async()=>{
  if(error)throw Error("Nie udało się odczytać druków");
  const history=records.flatMap(r=>{
    const law=data?.find(u=>String(u[column])===r.key);
-   return law?[{...r,id:law.id,title:plainTitle(law.tytul_oficjalny),topics:detectImpactAreas(law).map(t=>t.label),href:"/ustawy/"+law.id}]:[];
+   return law&&isBill(law.tytul_oficjalny)?[{...r,id:law.id,title:plainTitle(law.tytul_oficjalny),topics:detectImpactAreas(law).map(t=>t.label),href:"/ustawy/"+law.id}]:[];
  });
  const results=await mapWithConcurrency(history.filter(r=>["ZA","PRZECIW"].includes(r.mine)).slice(0,40),4,async r=>{
     const final=(await billVotes(r.id)).filter(v=>voteKind(v)==="Całość ustawy");
     if(final.length!==1)return null;
     const v=final[0];
     const ballots=(await fetchGlosyZProfilami(v.id)).map(g=>({id:g.posel_id,name:g.imie_nazwisko,club:g.klub,vote:g.glos}));
+    if(!completeBallots(v,ballots))return null;
     return {title:r.title,href:"/glosowania/"+v.sitting+"/"+v.numer_glosowania,mine:r.mine,topics:r.topics,ballots};
  });
  return {history,cases:results.filter(r=>r!==null)};

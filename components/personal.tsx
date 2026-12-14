@@ -1,4 +1,5 @@
 "use client";
+import {ReadingSwitch} from "./reading";
 import {matchingBills,type TrackedBill} from "@/lib/monitor";
 import {useEffect,useState} from "react";
 import Link from "next/link";
@@ -102,7 +103,8 @@ export function Setup({nextPath="/",wizard=false}:{nextPath?:string;wizard?:bool
     {wizard&&<div className="section-title"><span className="overline">Krok {step+1} z 3</span><button className="link" onClick={done}>Pomiń konfigurację</button></div>}
     {wizard&&<div className="meter" role="progressbar" aria-label="Konfiguracja" aria-valuenow={step+1} aria-valuemax={3}><span style={{width:((step+1)*100/3)+"%"}}/></div>}
     <p className="muted">Preferencje zapisujemy tylko na tym urządzeniu. Każdy wybór możesz zmienić w „Mój Sejm”.</p>
-    {stages.map((s,i)=>wizard&&i!==step?null:<section key={s} className="panel stack"><h2 className="section-title">{s}</h2>{i===0?<Topics/>:i===1?<DistrictSearch/>:<Alerts/>}</section>)}
+          {(!wizard||step===0)&&<div className="stack"><h2>Jak chcesz czytać?</h2><ReadingSwitch/><p className="muted">W skrócie zobaczysz najważniejsze zmiany. Szczegóły pokazują pełne tytuły, etapy i źródła.</p></div>}
+      {stages.map((s,i)=>wizard&&i!==step?null:<section key={s} className="panel stack"><h2 className="section-title">{s}</h2>{i===0?<Topics/>:i===1?<DistrictSearch/>:<Alerts/>}</section>)}
     {wizard&&step===2&&<section className="panel stack"><h2>Twój wybór</h2>
       <p>{p.topics.map(k=>IMPACT_AREAS[k].label).join(" · ") || "Bez wybranych tematów"}</p>
       <p className="muted">{p.district?"Okręg "+p.district:"Bez wybranego okręgu"} · Włączone kategorie powiadomień: {p.alerts.length}</p>

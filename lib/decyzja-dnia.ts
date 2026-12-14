@@ -1,3 +1,5 @@
+import {checkedSummary} from "./briefs";
+import {isBill} from "./documents";
 import { todayIso } from "@/lib/posiedzenia";
 import { htmlToPlainText } from "@/lib/sejm-document";
 import { fetchProceedings, type SejmProceeding } from "@/lib/sejm-proceedings";
@@ -55,7 +57,7 @@ function score(ustawa: DecyzjaDniaUstawa): number {
 }
 
 function pickBest(ustawy: DecyzjaDniaUstawa[]): DecyzjaDniaUstawa | null {
-  return ustawy.filter(u=>!["wycofana","odrzucona","zakończona","opublikowana","nieznany"].includes(u.etap_legislacyjny)).sort((a, b) => score(b) - score(a))[0] ?? null;
+  return ustawy.map(checkedSummary).filter(u=>isBill(u.tytul_oficjalny)&&!["wycofana","odrzucona","zakończona","opublikowana","nieznany"].includes(u.etap_legislacyjny)).sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 
 /**

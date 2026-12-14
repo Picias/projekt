@@ -143,6 +143,7 @@ export default function MpProfileDashboard({
         onSpeechesClick={() => openTab("speeches")}
         onInterpellationsClick={() => openTab("interpellations")}
       />
+      {!!votes.length&&<p className="muted">Historia profilu · {votes.length} wpisów · {votes.at(-1)?.date?.slice(0,10)} – {votes[0].date?.slice(0,10)}</p>}
       {refreshed && <p className="muted">Frekwencja zaktualizowana {new Date(refreshed).toLocaleDateString("pl-PL")}</p>}
       <div ref={tabsRef} className="scroll-mt-24">
         <MpProfileTabs

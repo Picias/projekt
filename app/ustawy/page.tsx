@@ -8,120 +8,18 @@ import EmptyState from "@/components/EmptyState";
 import UstawaCard from "@/components/ustawa-card";
 import UstawyFilters, { UstawyFiltersFallback } from "@/components/ustawy-filters";
 import WatchedUstawySection from "@/components/watched-ustawy-section";
-import { supabaseAdmin } from "@/lib/supabase-admin";
-import type { Ustawa } from "@/lib/ustawa";
+import {catalog} from "@/lib/catalog";
+import {isBill} from "@/lib/documents";
+import {ReadingSwitch} from "@/components/reading";
 import {
-  buildUstawyQuery,
-  collectUstawyFilterOptions,
-  countActiveUstawyFilters,
-  freezerCutoffIsoDate,
-  getUstawyEmptyCopy,
-  parseUstawyFilters,
-  printNumbersForArea,
-  USTAWY_FREEZER_STAGE_FILTER,
-  USTAWY_FREEZER_TITLE_EXCLUDES,
-  USTAWY_FREEZER_TITLE_FILTER,
-  USTAWY_PAGE_SIZE,
-  USTAWY_VETO_FILTER,
-  type UstawyFacetRow,
-  type UstawyFilters as Filters,
+ buildUstawyQuery, collectUstawyFilterOptions, countActiveUstawyFilters, fitsFilters, getUstawyEmptyCopy, parseUstawyFilters,
+  USTAWY_PAGE_SIZE, type UstawyFilters as Filters,
 } from "@/lib/ustawa-filters";
 
-// Lista zmienia się po każdej synchronizacji druków, a filtry siedzą
-// w adresie URL, więc czytamy ją na żądanie.
 export const dynamic = "force-dynamic";
-
-type UstawaListItem = Pick<
-  Ustawa,
-  "id" | "numer_druku" | "tytul_oficjalny" | "autor" | "data_wplywu" | "etap_legislacyjny" | "tagi"
->;
-
 type UstawyPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-/**
- * Fraza trafia do składni filtrów PostgREST, w której przecinki i nawiasy
- * rozdzielają warunki. Cudzysłów wokół wartości chroni zapytanie przed
- * rozjechaniem się na znakach interpunkcyjnych z tytułu druku.
- */
-function escapeForFilter(value: string): string {
-  return value.replace(/["\\]/g, " ").trim();
-}
-
-async function fetchUstawy(
-  filters: Filters,
-  areaPrintNumbers: string[] | null,
-): Promise<{ ustawy: UstawaListItem[]; total: number; failed?: boolean }> {
-  if (areaPrintNumbers && areaPrintNumbers.length === 0) {
-    return { ustawy: [], total: 0 };
-  }
-
-  let query = supabaseAdmin
-    .from("ustawy")
-    .select(
-      "id, numer_druku, tytul_oficjalny, autor, data_wplywu, etap_legislacyjny, tagi",
-      { count: "exact" },
-    );
-
-  if (areaPrintNumbers) {
-    query = query.in("numer_druku", areaPrintNumbers);
-  }
-
-  const phrase = escapeForFilter(filters.q);
-
-  if (phrase) {
-    query = query.or(
-      `tytul_oficjalny.ilike."%${phrase}%",numer_druku.ilike."%${phrase}%"`,
-    );
-  }
-
-  if (filters.etap) {
-    query = query.eq("etap_legislacyjny", filters.etap);
-  }
-
-  if (filters.specjalne === "zamrazarka") {
-    query = query
-      .or(USTAWY_FREEZER_STAGE_FILTER)
-      .or(USTAWY_FREEZER_TITLE_FILTER)
-      .lt("data_wplywu", freezerCutoffIsoDate());
-
-    for (const keyword of USTAWY_FREEZER_TITLE_EXCLUDES) {
-      query = query.not("tytul_oficjalny", "ilike", `%${keyword}%`);
-    }
-  } else if (filters.specjalne === "zawetowane") {
-    // Wyłącznie weto — bez wykluczeń zamrażarki, żeby "Wniosek Prezydenta
-    // o ponowne rozpatrzenie" nie odpadał przez słowo "wniosek".
-    query = query.or(USTAWY_VETO_FILTER);
-  }
-
-  if (filters.autor) {
-    query = query.eq("autor", filters.autor);
-  }
-
-  if (filters.tag) {
-    query = query.contains("tagi", [filters.tag]);
-  }
-
-  const { data, count, error } = await query
-    .order("data_wplywu", { ascending: filters.sort === "asc", nullsFirst: false })
-    .limit(filters.limit);
-
-  return { ustawy: (data ?? []) as UstawaListItem[], total: count ?? 0,failed:Boolean(error) };
-}
-
-/**
- * Facety filtrów biorą unikalne etapy i autorów z całej tabeli, a nie z
- * aktualnej strony wyników — inaczej "Pokaż więcej" zmieniałoby dostępne opcje.
- */
-async function fetchUstawyFacets(): Promise<UstawyFacetRow[]> {
-  const { data } = await supabaseAdmin
-    .from("ustawy")
-    .select("numer_druku, tytul_oficjalny, autor, etap_legislacyjny, data_wplywu, tagi")
-    .limit(8000);
-
-  return (data ?? []) as UstawyFacetRow[];
-}
 
 function emptyStatePresentation(filters: Filters) {
   const copy = getUstawyEmptyCopy(filters);
@@ -135,18 +33,6 @@ function emptyStatePresentation(filters: Filters) {
   }
 
   return { ...copy, icon: SearchX, iconClassName: "text-emerald-400/25" };
-}
-
-function formatUstawyCount(total: number): string {
-  if (total === 1) {
-    return "1 ustawa";
-  }
-
-  const rest = total % 10;
-  const teens = total % 100;
-  const plural = rest >= 2 && rest <= 4 && (teens < 12 || teens > 14);
-
-  return `${total} ${plural ? "ustawy" : "ustaw"}`;
 }
 
 function UstawyEmptyResults({ filters }: { filters: Filters }) {
@@ -175,19 +61,12 @@ function UstawyEmptyResults({ filters }: { filters: Filters }) {
 export default async function UstawyPage({ searchParams }: UstawyPageProps) {
   const filters = parseUstawyFilters(await searchParams);
 
-  // Obszar życia wymaga listy numerów z facetów, więc tylko wtedy zapytania
-  // idą po kolei — bez niego oba lecą równolegle.
-  let facetRows: UstawyFacetRow[];
-  let result: { ustawy: UstawaListItem[]; total: number; failed?:boolean };
-
-  if (filters.obszar) {
-    facetRows = await fetchUstawyFacets();
-    result = await fetchUstawy(filters, printNumbersForArea(facetRows, filters.obszar));
-  } else {
-    [result, facetRows] = await Promise.all([fetchUstawy(filters, null), fetchUstawyFacets()]);
-  }
-
-  const { ustawy, total } = result;
+  const catalogRows=await catalog().catch(()=>null);
+  const documents=filters.specjalne==="zawetowane";
+  const facetRows=(catalogRows??[]).filter(r=>documents||isBill(r.tytul_oficjalny));
+  const results=facetRows.filter(r=>fitsFilters(r,filters));
+  const total=results.length;
+  const ustawy=(filters.sort==="asc"?results.reverse():results).slice(0,filters.limit);
   const filterOptions = collectUstawyFilterOptions(facetRows, filters);
 
   const isBrowsing =
@@ -201,11 +80,12 @@ export default async function UstawyPage({ searchParams }: UstawyPageProps) {
       <header>
         <h1 className="text-3xl font-bold leading-tight">Ustawy</h1>
         <p className="mt-2 text-base leading-relaxed text-white/80">
-          Nowe prawo wyjaśnione po ludzku. Wybierz temat, który Cię dotyczy, i sprawdź, co
-          się zmieni.
+          Projekty ustaw X kadencji. Przeglądaj według tematu, autora i etapu prac.
         </p>
       </header>
 
+      <ReadingSwitch/>
+      <p className="muted">Etapy według zapisanej kopii. Nowsze informacje znajdziesz na karcie projektu. <Link className="link" href="/szukaj">Szukaj we wszystkich drukach →</Link></p>
       <Suspense fallback={<UstawyFiltersFallback />}>
         <UstawyFilters options={filterOptions} />
       </Suspense>
@@ -221,15 +101,15 @@ export default async function UstawyPage({ searchParams }: UstawyPageProps) {
             {isBrowsing
               ? "Wyniki"
               : filters.sort === "asc"
-                ? "Najstarsze druki"
-                : "Najnowsze druki"}
+                ? "Najstarsze projekty"
+                : "Najnowsze projekty"}
           </h2>
           <span className="ml-auto text-sm text-white/75" aria-live="polite">
-            {formatUstawyCount(total)}
+            {documents?"Druki · ":"Projekty · "}{total}
           </span>
         </div>
 
-        {result.failed ? <Retry/> : total === 0 ? (
+        {!catalogRows ? <Retry/> : total === 0 ? (
           isBrowsing ? (
             <UstawyEmptyResults filters={filters} />
           ) : (

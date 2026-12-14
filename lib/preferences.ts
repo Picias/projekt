@@ -5,8 +5,8 @@ export const alertNames = {monitor:"Druki pasujące do obserwowanych fraz",law:"
 export type AlertKind=keyof typeof alertNames;
 export type Item={href:string;title:string;subtitle?:string};
 export type Notice=Item & {key:string; date:string; kind:AlertKind};
-type Prefs={phrases:string[];light:boolean;large:boolean;topics:ImpactAreaKey[];district:number;alerts:AlertKind[];saved:Item[];unread:number;notices:Notice[];snap:Record<string,string>;desktop:boolean;owner:string};
-const defaults:Prefs={phrases:[],light:false,large:false,topics:[],district:0,alerts:["law","mp","topic","week"],saved:[],unread:0,notices:[],snap:{},desktop:false,owner:""};
+type Prefs={detailed:boolean;phrases:string[];light:boolean;large:boolean;topics:ImpactAreaKey[];district:number;alerts:AlertKind[];saved:Item[];unread:number;notices:Notice[];snap:Record<string,string>;desktop:boolean;owner:string};
+const defaults:Prefs={detailed:false,phrases:[],light:false,large:false,topics:[],district:0,alerts:["law","mp","topic","week"],saved:[],unread:0,notices:[],snap:{},desktop:false,owner:""};
 const key="sejmon:settings:2";
 let cached:Prefs | undefined;
 function read(){

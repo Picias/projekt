@@ -17,7 +17,9 @@ export default async function Dates({searchParams}:{searchParams:Promise<{month?
   const known=await db.from("ustawy").select("id,tytul_oficjalny,data_wejscia,eli").gte("data_wejscia",start).lt("data_wejscia",end).order("data_wejscia");
   let list=known.data??[];
   let failed=false;
-  if(known.error){
+  const coverage=await db.from("ustawy").select("id",{count:"exact",head:true}).not("data_wejscia","is",null);
+  const sampleMode=!!known.error||coverage.count===0||!!coverage.error;
+  if(sampleMode){
     const sample=await db.from("ustawy").select("id,numer_druku,tytul_oficjalny").eq("etap_legislacyjny","opublikowana").order("data_wplywu",{ascending:false}).limit(12);
     const results=await mapWithConcurrency(sample.data??[],4,async l=>{
       const {eli,act}=await legislativeRecord(l.numer_druku);
@@ -29,10 +31,11 @@ export default async function Dates({searchParams}:{searchParams:Promise<{month?
   return <div className="page"><p className="overline">Nowe przepisy</p><h1>Co wchodzi w życie?</h1>
     <div className="tabs"><Link aria-current={!next?"page":undefined} href="/terminy?month=now">Do końca miesiąca</Link><Link href="/terminy" aria-current={next?"page":undefined}>Przyszły miesiąc</Link></div>
     <h2 className="capitalize">{new Date(start).toLocaleDateString("pl-PL",{month:"long",year:"numeric"})}</h2>
-    <p className="muted">{known.error?"Podgląd obejmuje do 12 najnowszych projektów z odnotowanym ogłoszeniem.":"Widok obejmuje zsynchronizowane druki X kadencji z datą w ELI."} To główny termin dla aktu. Sprawdź wyjątki w tekście.</p>
-    {failed?<Retry/>:!list.length?<p className="panel">Brak potwierdzonych terminów w dostępnych danych.</p>:list.map(l=><article key={l.id} className="panel stack">
+    <p className="muted">{sampleMode?"Podgląd obejmuje do 12 najnowszych projektów z odnotowanym ogłoszeniem.":"Widok obejmuje zsynchronizowane druki X kadencji z datą w ELI."} To główny termin dla aktu. Sprawdź wyjątki w tekście.</p>
+    {failed?<Retry>Nie udało się potwierdzić terminów w źródle. Sprawdź Dziennik Ustaw.</Retry>:!list.length?<p className="panel">Brak potwierdzonych terminów w dostępnych danych.</p>:list.map(l=><article key={l.id} className="panel stack">
       <time className="overline">{formatUstawaDate(l.data_wejscia)}</time><Link href={"/ustawy/"+l.id}><h2>{plainTitle(l.tytul_oficjalny)}</h2></Link>
       {l.eli&&<a href={actUrl(l.eli)} className="link">Dziennik Ustaw · {l.eli} ↗</a>}
     </article>)}
+    <a className="link" href="https://eli.gov.pl/" target="_blank" rel="noreferrer">Sprawdź akty w ELI ↗</a>
   </div>
 }

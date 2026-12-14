@@ -33,11 +33,17 @@ export function votingThreshold(d: VotingDetails) {
 }
 
 export function voteKind(v: Pick<Glosowanie, "temat"|"tytul">) {
+  const title = normalize(v.tytul || "");
   const s = (v.temat?.trim() || v.tytul || "").toLowerCase().replace(/\s+/g," ");
   if (/odrzuceni\S* (?:\w+ )?poprawk/.test(s)) return "Poprawka lub wniosek";
   if (/odrzuceni\S* (?:w całości )?(?:projekt|ustaw)|wniosek o odrzucenie/.test(s)) return "Wniosek o odrzucenie";
-  if (/poprawk|wniosk(?:iem|u) mniejszości|wniose[kc] mniejszości/.test(s) && !/z (?:przyjętymi )?poprawkami/.test(s)) return "Poprawka lub wniosek";
+  if (/poprawk|wniosk(?:iem|u|i) mniejszości|wniose[kc] mniejszości/.test(s) && !/z (?:przyjętymi )?poprawkami/.test(s)) return "Poprawka lub wniosek";
   if (/projekty ustaw|projektów ustaw|weto|ponown\S* uchwaleni|senat|odrzuc|uchwał|przerw|odesłani|skierowani|wniosek|wnioskiem/.test(s)) return "Inne głosowanie";
+  // A short topic needs the bill identity from the agenda. A report may cover multiple bills.
+  if (/projekt(?:ow|y|ami|ach) ustaw|projekt(?:u|em|cie)? uchwal|ponowne uchwalenie/.test(title) ||
+      (title.match(/\bprojek(?:t(?:u|em)?|cie) ustawy\b/g)?.length??0)>1) return "Inne głosowanie";
+  if (/^(?:głosowanie nad )?całością projektu(?: z (?:przyjętymi )?poprawkami)?[. ]*$/.test(s) &&
+      /\bprojek(?:t(?:u|em)?|cie) ustawy\b/.test(title)) return "Całość ustawy";
   if (/całoś(?:cią|ci) (?:projektu )?ustawy|przyjęci(?:em|e) (?:w całości )?projektu ustawy|uchwaleni(?:em|e) ustawy/.test(s)) return "Całość ustawy";
   return "Inne głosowanie";
 }
@@ -78,4 +84,13 @@ export function isBroadcast(video: {startDateTime?: string; endDateTime?: string
   if (![video.startDateTime,video.endDateTime].every(s => !s || Number.isFinite(Date.parse(s)))) return false;
   const start=stamp(video.startDateTime);
   return start.slice(0,10)===current.slice(0,10) && start<=current && (!video.endDateTime || current<stamp(video.endDateTime));
+}
+
+
+export function voteMeaning(kind: ReturnType<typeof voteKind>, passed:boolean|null) {
+  if (kind==="Wniosek o odrzucenie") return "Głos za oznaczał poparcie odrzucenia projektu." +
+    (passed===null?"":passed?" Wniosek przyjęto.":" Wniosek nie uzyskał wymaganej większości.");
+  if (kind==="Całość ustawy") return passed===null?"Głos za oznaczał poparcie projektu w wersji poddanej pod głosowanie.":
+    passed?"Sejm przyjął projekt w tym głosowaniu. Termin obowiązywania przepisów sprawdź w ogłoszonym akcie.":"Projekt nie uzyskał wymaganej większości w tym głosowaniu.";
+  return kind==="Poprawka lub wniosek"?"Rozstrzygnięcie dotyczy tej poprawki lub wniosku. Wynik głosowania nad całym projektem może być inny.":"Głos za oznaczał poparcie rozpatrywanej propozycji. Sprawdź treść w protokole.";
 }

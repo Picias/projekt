@@ -1,3 +1,4 @@
+import {isBill} from "./documents";
 import {
   drukLookupKeys,
   extractDrukNumbers,
@@ -110,9 +111,9 @@ async function fetchDrukIndex(): Promise<Map<string, number>> {
   const index = new Map<string, number>();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabaseAdmin.from("ustawy")
-      .select("id, numer_druku").order("id").range(from, from + 999);
+      .select("id, numer_druku, tytul_oficjalny").order("id").range(from, from + 999);
     if (error) throw new Error(error.message);
-    for (const row of data ?? []) index.set(String(row.numer_druku), Number(row.id));
+    for (const row of data ?? []) if(isBill(row.tytul_oficjalny)) index.set(String(row.numer_druku), Number(row.id));
     if (!data || data.length < 1000) return index;
   }
 }
@@ -127,11 +128,7 @@ async function fetchKnownPoselIds(): Promise<Set<number>> {
   return new Set((data ?? []).map((row) => Number((row as { id: number }).id)));
 }
 
-/**
- * Tytuł głosowania wymienia druki, których dotyczy. Wybieramy pierwszy numer
- * obecny w naszej bazie — pozostałe to zwykle autopoprawki do tego samego
- * projektu, a jedno głosowanie może wskazywać tylko jedną ustawę.
- */
+// Nie przypisujemy wspólnego głosowania arbitralnie do jednego projektu.
 function matchUstawaId(
   voting: SejmVotingSummary,
   drukIndex: Map<string, number>,
@@ -140,17 +137,14 @@ function matchUstawaId(
     [voting.title, voting.description, voting.topic].filter(Boolean).join(" "),
   );
 
+  const ids=new Set<number>();
   for (const numer of numery) {
     for (const key of drukLookupKeys(numer)) {
-      const ustawaId = drukIndex.get(key);
-
-      if (ustawaId !== undefined) {
-        return ustawaId;
-      }
+      const id=drukIndex.get(key);
+      if(id!==undefined){ids.add(id);break;}
     }
   }
-
-  return null;
+  return ids.size===1?[...ids][0]:null;
 }
 
 type PreparedVoting = {

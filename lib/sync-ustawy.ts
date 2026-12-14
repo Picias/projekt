@@ -1,3 +1,4 @@
+import {mainPrintPdf} from "./print-pdf";
 import {
   fetchSejmJson,
   mapWithConcurrency,
@@ -161,19 +162,6 @@ async function fetchAllBillProcesses(): Promise<SejmProcessHeader[]> {
   return all;
 }
 
-function pickPdfAttachment(print: SejmPrint): string | null {
-  const attachments = print.attachments ?? [];
-  const pdfs = attachments.filter((name) => name.toLowerCase().endsWith(".pdf"));
-
-  if (pdfs.length === 0) {
-    return null;
-  }
-
-  // Druk bywa rozbity na uzasadnienie i załączniki — plik nazwany numerem druku
-  // to treść właściwa, więc ma pierwszeństwo przed resztą.
-  return pdfs.find((name) => name === `${print.number}.pdf`) ?? pdfs[0];
-}
-
 async function fetchPrintIndex(): Promise<Map<string, PrintInfo>> {
   const prints = await fetchSejmJson<SejmPrint[]>(
     `${SEJM_API_BASE}/sejm/term${SEJM_TERM}/prints`,
@@ -187,7 +175,7 @@ async function fetchPrintIndex(): Promise<Map<string, PrintInfo>> {
       continue;
     }
 
-    const attachment = pickPdfAttachment(print);
+    const attachment = mainPrintPdf(print);
 
     index.set(print.number, {
       deliveryDate: print.deliveryDate ?? print.documentDate ?? null,
@@ -201,7 +189,7 @@ async function fetchPrintIndex(): Promise<Map<string, PrintInfo>> {
 }
 
 function processDate(process: SejmProcessHeader): string {
-  return process.documentDate ?? process.processStartDate ?? process.changeDate ?? "";
+  return process.changeDate || process.processStartDate || process.documentDate || "";
 }
 
 async function upsertInChunks<T extends { numer_druku: string }>(
@@ -283,6 +271,7 @@ export async function syncUstawy(options: {
   // Kolumny tagi celowo nie ma w zapisie — wypełni ją warstwa AI, a wysłanie
   // pustej tablicy kasowałoby jej wynik przy każdej synchronizacji.
   const valid = rows.filter((r): r is NonNullable<typeof r> => r !== null);
+  if(!valid.length)return {status:"error",synced:0,summariesGenerated:0,drukiFromApi:processes.length,numery:[],message:"Brak potwierdzonych danych do zapisu."};
   const summariesGenerated = 0;
   const metadataError = await upsertInChunks(valid);
 

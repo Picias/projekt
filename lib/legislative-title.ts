@@ -30,7 +30,7 @@ export function plainTitle(officialTitle: string): string {
     return normalized;
   }
 
-  let result = withoutKind;
+  let result = withoutKind.replace(/^zmieniającej ustawę o zmianie ustawy o /i,"Zmiany w przepisach o ");
 
   for (const [pattern, replacement] of REWRITES) {
     if (pattern.test(result)) {

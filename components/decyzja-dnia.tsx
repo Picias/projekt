@@ -1,10 +1,13 @@
+import {getBrief} from "@/lib/briefs";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Flame, Radio } from "lucide-react";
 
 import {Save} from "./actions";
 import {getStageLabel} from "@/lib/ustawa";
 import {plainTitle} from "@/lib/legislative-title";
-import LegislativeTitle from "@/components/legislative-title";
+import {Reading} from "./reading";
+import {getProcess, processUrl, stageFor} from "@/lib/process";
+import {topicName,publicDescription} from "@/lib/documents";
 import { fetchDecyzjaDnia, type DecyzjaDnia } from "@/lib/decyzja-dnia";
 import { formatPosiedzenieDate } from "@/lib/posiedzenia";
 
@@ -91,7 +94,11 @@ export default async function DecyzjaDniaCard() {
 
   const { ustawa } = decyzja;
   const href = `/ustawy/${ustawa.id}`;
-  const skrot = firstSentences(ustawa.ai_w_skrocie);
+  const record=await getProcess(ustawa.numer_druku);
+  const description=publicDescription(record?.description);
+  const brief=getBrief(ustawa);
+  const skrot=firstSentences(description||ustawa.ai_w_skrocie);
+  const stage=stageFor(record,ustawa.etap_legislacyjny);
 
   return (
     <section
@@ -109,14 +116,20 @@ export default async function DecyzjaDniaCard() {
         </div>
 
         <div>
-          <LegislativeTitle title={ustawa.tytul_oficjalny} as="p" scale="card" />
+          <Reading brief={<p className="story-title">{brief?.title||topicName(ustawa.tytul_oficjalny)}</p>} detail={<p className="text-xl font-semibold">{ustawa.tytul_oficjalny}</p>}/>
           <p className="mt-1.5 text-sm text-white/70">
-            Druk nr {ustawa.numer_druku} · {getStageLabel(ustawa.etap_legislacyjny)}
+            Druk nr {ustawa.numer_druku} · {getStageLabel(stage)}{!record&&" · zapisany etap"}
             {ustawa.autor ? ` · ${ustawa.autor}` : ""}
           </p>
         </div>
 
-        {skrot ? <p className="text-base leading-relaxed text-white/90"><strong>Skrót AI · </strong>{skrot}</p> : null}
+        <Reading brief={<>
+          <p>{brief?.summary||skrot||"Sprawdź zakres proponowanych zmian w druku nr "+ustawa.numer_druku+"."}</p>
+          {(brief||skrot)&&<small>{brief?"Skrót SejmON · pierwotny projekt":description?"Źródło · opis projektu w Sejmie":"Skrót AI"}</small>}
+        </>} detail={<>
+          <p>{description||brief?.summary||"Brak opisu w dostępnych danych."}</p>
+          <div className="hrow text-sm">{ustawa.data_wplywu&&<span>Wpływ · {ustawa.data_wplywu}</span>}{record?.changeDate&&<span>Aktualizacja · {record.changeDate.slice(0,10)}</span>}<a className="underline" href={processUrl(ustawa.numer_druku)} target="_blank" rel="noreferrer">Metryka Sejmu ↗</a></div>
+        </>}/>
 
         <div className="hrow">
           <Link className="primary" href={href}>Poznaj projekt <ArrowRight size={17}/></Link>

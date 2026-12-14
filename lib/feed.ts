@@ -1,3 +1,6 @@
+import {getBrief} from "./briefs";
+import {catalog} from "./catalog";
+import {isBill,topicName} from "./documents";
 import {cache} from "react";
 import {getSessionUserId} from "./supabase-server";
 import {supabaseAdmin as db} from "./supabase-admin";
@@ -18,16 +21,32 @@ function calendarDate(value:string|null) {
 
 export const news=cache(async()=>{
   const today=dayInWarsaw(), from=daysAgo(6,today);
-  const [laws,decisions,newLaws,votes]=await Promise.all([
-    db.from("ustawy").select("id,numer_druku,tytul_oficjalny,data_wplywu,tagi,etap_legislacyjny,zaktualizowano_at").order("data_wplywu",{ascending:false,nullsFirst:false}).limit(75),
-    db.from("glosowania").select("*").order("data_glosowania",{ascending:false,nullsFirst:false}).limit(45),
-    db.from("ustawy").select("id",{head:true,count:"exact"}).gte("data_wplywu",from).lte("data_wplywu",today),
+  const [laws,decisions,votes]=await Promise.all([
+    catalog().catch(()=>null),
+    db.from("glosowania").select("*").order("data_glosowania",{ascending:false,nullsFirst:false}).order("numer_glosowania",{ascending:false}).limit(150),
     db.from("glosowania").select("id",{head:true,count:"exact"}).gte("data_glosowania",from+" 00:00:00 Europe/Warsaw").lt("data_glosowania",daysAgo(-1,today)+" 00:00:00 Europe/Warsaw")
   ]);
-  const bills=(laws.data??[]).map(l=>({href:"/ustawy/"+l.id,title:plainTitle(l.tytul_oficjalny),stage:l.etap_legislacyjny,subtitle:formatUstawaDate(l.data_wplywu)+" · "+getStageLabel(l.etap_legislacyjny),date:l.data_wplywu as string,topics:detectImpactAreas(l).map(a=>a.key)}));
-  const results=((decisions.data??[]) as Glosowanie[]).map(v=>({href:"/glosowania/"+v.sitting+"/"+v.numer_glosowania,title:v.tytul,subtitle:voteKind(v)+" · "+v.za+" za, "+v.przeciw+" przeciw",date:calendarDate(v.data_glosowania)}));
-  const highlights=[...bills,...results].filter(i=>i.date && i.date<=today).sort((a,b)=>b.date.localeCompare(a.date));
-  return {today,from,bills,results,highlights,newCount:newLaws.count,voteCount:votes.count,failed:!!laws.error||!!decisions.error};
+  const projects=(laws??[]).filter(l=>isBill(l.tytul_oficjalny));
+  const index=new Map(projects.map(l=>[l.id,l]));
+  const bills=projects.slice(0,75).map(l=>({story:"bill-"+l.id,href:"/ustawy/"+l.id,title:plainTitle(l.tytul_oficjalny),stage:l.etap_legislacyjny,subtitle:formatUstawaDate(l.data_wplywu)+" · kopia · "+getStageLabel(l.etap_legislacyjny),date:l.data_wplywu as string,topics:detectImpactAreas(l).map(a=>a.key)}));
+  const results=((decisions.data??[]) as Glosowanie[]).map(v=>{
+    const project=index.get(v.ustawa_id);
+    const date=calendarDate(v.data_glosowania);
+    const kind=voteKind(v);
+    return {href:"/glosowania/"+v.sitting+"/"+v.numer_glosowania,story:project?"bill-"+project.id:v.tytul,
+      title:project?getBrief(project)?.title||topicName(project.tytul_oficjalny):v.tytul,
+      subtitle:date+" · "+v.sitting+"/"+v.numer_glosowania+" · "+(kind==="Całość ustawy"?kind:v.temat||kind)+" · "+v.za+" za, "+v.przeciw+" przeciw",
+      date,kind,yes:v.za,no:v.przeciw,abstain:v.wstrzymalo_sie,official:v.tytul};
+  });
+  const seen=new Set<string>();
+  const highlights=[...results,...bills].filter(i=>i.date&&i.date<=today)
+    .sort((a,b)=>b.date.localeCompare(a.date)).filter(i=>{
+      if(seen.has(i.story))return false;
+      seen.add(i.story);
+      return true;
+    });
+  const newCount=laws?projects.filter(l=>l.data_wplywu&&l.data_wplywu>=from&&l.data_wplywu<=today).length:null;
+  return {today,from,bills,results,highlights,newCount,voteCount:votes.count,failed:!laws||!!decisions.error||!!votes.error};
 });
 
 export const following=cache(async()=>{
@@ -51,7 +70,7 @@ export async function alertFeed(){
     ...watch.ustawy.map(l=>({kind:"law" as const,key:"law:"+l.id+":"+l.etap_legislacyjny,title:plainTitle(l.tytul_oficjalny),subtitle:getStageLabel(l.etap_legislacyjny),date:today,href:"/ustawy/"+l.id})),
     ...watch.activity.map(a=>({...a,kind:"mp" as const})),
     ...home.bills.filter(b=>b.date>=home.from && b.date<=today).map(b=>({...b,key:b.href,kind:"topic" as const})),
-    {kind:"week",key:"week:"+monday,href:"/tydzien",title:"Twój tydzień w Sejmie",date:monday}
+    ...(home.highlights.some(h=>h.date>=monday)?[{kind:"week" as const,key:"week:"+monday,href:"/tydzien",title:"Twój tydzień w Sejmie",date:monday}]:[])
   ];
   if(video)items.unshift({kind:"live",key:"live:"+video.startDateTime,date:today,title:"Transmisja z sali plenarnej",href:"/obrady"});
   return {owner:watch.owner,items,today,bills:home.bills};

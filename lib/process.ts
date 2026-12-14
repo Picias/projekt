@@ -1,8 +1,9 @@
+import {cache} from "react";
 import { fetchSejmJson, SEJM_API_BASE, SEJM_TERM } from "./sejm-api";
 import { resolveStageKey } from "./ustawa";
 
 export type Stage = {date?:string; stageName?:string; stageType?:string; comment?:string; proposal?:string; printNumber?:string; children?:Stage[]; voting?:{sitting:number;votingNumber:number;topic?:string}};
-export type Process = {ELI?:string; eLI?:string; displayAddress?:string; closureDate?:string; changeDate?:string; passed?:boolean; stages?:Stage[]};
+export type Process = {description?:string; documentTypeEnum?:string;ELI?:string; eLI?:string; displayAddress?:string; closureDate?:string; changeDate?:string; passed?:boolean; stages?:Stage[]};
 export type Act = {entryIntoForce?:string; promulgation?:string; comments?:string; status?:string; inForce?:string; title?:string};
 export function flattenStages(stages:Stage[]=[]): Stage[] {
   return stages.flatMap(stage => [stage,...flattenStages(stage.children??[])]);
@@ -40,8 +41,12 @@ export const processUrl=(num:string)=>SEJM_API_BASE+"/sejm/term"+SEJM_TERM+"/pro
 export function getAct(id:string) {
   return fetchSejmJson<Act>(SEJM_API_BASE+"/eli/acts/"+id,{revalidate:21600,timeoutMs:4500});
 }
+export const getProcess=cache((num:string)=>fetchSejmJson<Process>(processUrl(num),{revalidate:900,timeoutMs:4000}));
+export function stageFor(process:Process|null,stored:string){
+ return process&&(process.stages?.length||eliId(process)||process.closureDate||process.passed)?processStage(process):stored;
+}
 export async function legislativeRecord(num:string) {
-  const process = await fetchSejmJson<Process>(processUrl(num),{revalidate:900,timeoutMs:4500});
+  const process = await getProcess(num);
   const eli=process && eliId(process);
   const act=eli ? await getAct(eli) : null;
   return {process,eli,act,stages:flattenStages(process?.stages ?? [])};

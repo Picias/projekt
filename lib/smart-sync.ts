@@ -1,3 +1,5 @@
+import {supabaseAdmin} from "./supabase-admin";
+import {dayInWarsaw} from "./civic";
 import { todayIso } from "@/lib/posiedzenia";
 import { fetchSejmJson, SEJM_API_BASE, SEJM_TERM } from "@/lib/sejm-api";
 import { syncUstawy, type SyncUstawyResult } from "@/lib/sync-ustawy";
@@ -47,14 +49,16 @@ export async function runSmartSync(options: { force?: boolean } = {}): Promise<S
       : null;
 
   if (!sittingDay && !force) {
-    return {
-      success: true,
-      skipped: true,
-      sittingDay: false,
-      sitting,
-      today,
-      message: "Brak posiedzenia. Pominięto synchronizację.",
-    };
+    // Updates in the Senate and journal can arrive between sittings.
+    const {data,error}=await supabaseAdmin.from("ustawy").select("zaktualizowano_at")
+      .order("zaktualizowano_at",{ascending:false,nullsFirst:false}).limit(1);
+    const last=data?.[0]?.zaktualizowano_at;
+    if(error)return {success:false,message:"Brak dostępu do stanu synchronizacji."};
+    if(last&&dayInWarsaw(new Date(last))===today)
+      return {success:true,skipped:true,sittingDay:false,sitting,today,message:"Wykaz druków był już dziś aktualizowany."};
+    const update=await syncUstawy({limit:SMART_USTAWY_LIMIT});
+    return {success:update.status==="ok",sittingDay:false,sitting,today,ustawy:summarizeUstawy(update),
+      message:update.message||"Odświeżono ostatnio zmienione projekty między posiedzeniami."};
   }
 
   const ustawy = await syncUstawy({ limit: SMART_USTAWY_LIMIT });

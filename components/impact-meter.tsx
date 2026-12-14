@@ -154,7 +154,7 @@ export default function ImpactMeter({
 }: ImpactMeterProps) {
   const { areas, wallet, proximity } = summary ?? buildImpactSummary(ustawa);
   const Heading = headingLevel;
-  const leading = areas[0];
+
 
   return (
     <section
@@ -162,7 +162,7 @@ export default function ImpactMeter({
       className="rounded-3xl border border-white/15 bg-navy-800 p-5 shadow-lg shadow-navy-950/40"
     >
       <Heading id="impact-meter" className="text-lg font-bold leading-tight">
-        Jak to wpłynie na Twoje życie?
+        Kogo mogą dotyczyć zmiany?
       </Heading>
 
       <div className="mt-4 flex flex-col gap-4">
@@ -190,13 +190,11 @@ export default function ImpactMeter({
                     );
                   })}
                 </ul>
-                {leading ? (
-                  <p className="mt-2 text-sm leading-relaxed text-white/80">{leading.everyday}</p>
-                ) : null}
+                <p className="muted mt-2">Tematy przypisane automatycznie na podstawie tytułu.</p>
               </>
             ) : (
               <p className="text-sm leading-relaxed text-white/75">
-                Projekt porządkuje przepisy techniczne — nie rozpoznaliśmy konkretnego obszaru
+                Nie rozpoznaliśmy konkretnego obszaru
                 codziennego życia. Sprawdź streszczenie poniżej.
               </p>
             )}

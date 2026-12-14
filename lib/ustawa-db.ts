@@ -1,3 +1,4 @@
+import {checkedSummary} from "./briefs";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import type { Ustawa } from "@/lib/ustawa";
 
@@ -18,5 +19,5 @@ export async function fetchUstawaByParam(idOrNumer: string): Promise<Ustawa | nu
     .maybeSingle();
 
   if(error) throw Error("Nie można pobrać druku.");
-  return (data as Ustawa | null) ?? null;
+  return data ? checkedSummary(data as Ustawa) : null;
 }

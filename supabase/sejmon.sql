@@ -14,4 +14,5 @@ create table if not exists public.zgloszenia (
 alter table public.zgloszenia enable row level security;
 revoke all on table public.zgloszenia from anon, authenticated;
 grant select,insert,update on table public.zgloszenia to service_role;
+notify pgrst, 'reload schema';
 commit;

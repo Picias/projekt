@@ -1,3 +1,4 @@
+import type {Glosowanie} from "./glosowania";
 import {percent} from "./civic";
 export type Ballot={id:number;name:string;club:string|null;vote:string};
 export type Comparison={title:string;href:string;mine:string;topics:string[];ballots:Ballot[]};
@@ -35,4 +36,14 @@ export function compareVotes(cases:Comparison[],topic="",byClub=false) {
   }
  }
  return [...entries.values()].map(e=>({...e,rate:percent(e.votes.filter(v=>v.vote===v.mine).length,e.votes.length)!})).sort((a,b)=>b.rate-a.rate||b.votes.length-a.votes.length||a.name.localeCompare(b.name,"pl"));
+}
+
+// Pomiń niepełne, zdublowane i niespójne głosy imienne.
+export function completeBallots(v:Pick<Glosowanie,"za"|"przeciw"|"wstrzymalo_sie">,ballots:Ballot[]){
+  const total=v.za+v.przeciw+v.wstrzymalo_sie;
+  if(total<230||total>460||ballots.length>460||
+    new Set(ballots.map(b=>b.id)).size!==ballots.length)return false;
+  return ballots.filter(b=>b.vote==="ZA").length===v.za &&
+    ballots.filter(b=>b.vote==="PRZECIW").length===v.przeciw &&
+    ballots.filter(b=>b.vote==="WSTRZYMAL_SIE").length===v.wstrzymalo_sie;
 }

@@ -9,6 +9,6 @@ export async function POST(req:Request){
   const user_id=await getSessionUserId();
   if(!user_id)return Response.json({error:"Aby wysłać zgłoszenie, zaloguj się."},{status:401});
   const {error}=await supabaseAdmin.from("zgloszenia").insert({user_id,sciezka,opis});
-  if(error)return Response.json({error:"Nie udało się zapisać zgłoszenia."},{status:503});
+  if(error)return Response.json({error:error.code==="PGRST205"?"Formularz oczekuje na uruchomienie w bazie. Pobierz kopię zgłoszenia.":"Nie udało się zapisać zgłoszenia."},{status:503});
   return Response.json({ok:true});
 }

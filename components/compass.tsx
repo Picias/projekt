@@ -8,7 +8,7 @@ import {Rows} from "./actions";
 
 export function Compass({cases}:{cases:Comparison[]}){
  const [topic,filter]=useState(""),[clubs,mode]=useState(false),[q,set]=useState("");
- const [min,minimum]=useState(1),[limit,more]=useState(30);
+ const [min,minimum]=useState(Math.min(3,Math.max(cases.length,1))),[limit,more]=useState(30);
  const choices=[...new Set(cases.flatMap(c=>c.topics))];
  const entries=useMemo(()=>compareVotes(cases,topic,clubs),[cases,topic,clubs]);
  const matches=entries.filter(e=>e.votes.length>=min&&normalize(e.name).includes(normalize(q)));
@@ -20,12 +20,13 @@ export function Compass({cases}:{cases:Comparison[]}){
     {Array.from({length:Math.max(cases.length,1)},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}
    </select>
  </label>
+ {cases.length>0&&cases.length<3&&<p className="dossier">To tylko {cases.length===1?"jedna sprawa":"dwie sprawy"}. Sprawdź konkretne decyzje przed wyciąganiem wniosków o poglądach.</p>}
  <div role="status" className="muted">Wyniki ({matches.length}) · posortowane według zgodności, potem liczby głosowań.</div>
  {matches.slice(0,limit).map(entry=><details key={entry.href+topic} className="panel prose-box">
-   <summary>{entry.name} · {entry.rate.toLocaleString("pl-PL")}% <span className="muted">({entry.votes.length} gł.)</span></summary>
+   <summary>{entry.name} · {entry.votes.filter(v=>v.vote===v.mine).length} z {entry.votes.length} <span className="muted">{entry.votes.length>=3?" · "+entry.rate.toLocaleString("pl-PL")+"%":" · mała próba"}</span></summary>
    <div className="stack mt-4"><Link className="link" href={entry.href}>Otwórz profil →</Link>
    <Rows items={entry.votes.map(v=>({title:v.title,href:v.href,subtitle:"Ty · "+v.mine+" / "+entry.name+" · "+v.vote.replace("WSTRZYMAL_SIE","WSTRZYMANIE")}))}/>
-   <ShareMatch name={entry.name} topic={topic} rate={entry.rate} n={entry.votes.length}/></div>
+   {entry.votes.length>=3&&<ShareMatch name={entry.name} topic={topic} rate={entry.rate} n={entry.votes.length}/>}</div>
  </details>)}
  {!matches.length&&entries.length>0&&<p>Brak wyników dla wybranych filtrów.</p>}
  {!entries.length&&<p className="muted">Brak porównywalnych głosów. Wyniki pojawiają się po udziale w sondzie i rozpoznaniu głosowania nad całością ustawy.</p>}

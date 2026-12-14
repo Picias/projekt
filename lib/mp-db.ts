@@ -160,29 +160,34 @@ export async function fetchAttendanceComparisonFromDb(
   };
 }
 
-async function fetchPoselGlosowania(mpId: number): Promise<PoselGlosowanieRow[]> {
-  const rows: PoselGlosowanieRow[] = [];
-
-  for (let from = 0; ; from += GLOSOWANIA_PAGE_SIZE) {
-    const { data, error } = await supabaseAdmin
-      .from("posel_glosowania")
-      .select("*")
-      .eq("posel_id", mpId)
-      .order("sitting", { ascending: false })
-      .order("numer_glosowania", { ascending: false })
-      .range(from, from + GLOSOWANIA_PAGE_SIZE - 1);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const page = (data ?? []) as PoselGlosowanieRow[];
-    rows.push(...page);
-
-    if (page.length < GLOSOWANIA_PAGE_SIZE) {
-      return rows;
-    }
+async function loadHistory(mpId:number) {
+  async function part(from:number){
+    const {data,error,count}=await supabaseAdmin.from("posel_glosowania")
+      .select("sitting,numer_glosowania,data,tytul,temat,opis,glos,wynik,glosy_za,glosy_przeciw,glosy_wstrzymal,linia_klubu,zgodnosc_klubowa",from===0?{count:"exact"}:{})
+      .eq("posel_id",mpId).order("sitting",{ascending:false}).order("numer_glosowania",{ascending:false})
+      .range(from,from+GLOSOWANIA_PAGE_SIZE-1);
+    if(error||!data)throw Error("Brak historii głosowań");
+    return {rows:data as PoselGlosowanieRow[],count};
   }
+  const {rows,count}=await part(0);
+  if(count==null||rows.length===count)return rows;
+  for(let offset=rows.length;offset<count;offset+=GLOSOWANIA_PAGE_SIZE*3){
+    const pages=await Promise.all([0,1,2].map(n=>offset+n*GLOSOWANIA_PAGE_SIZE).filter(n=>n<count).map(part));
+    for(const page of pages)rows.push(...page.rows);
+  }
+  if(rows.length!==count||new Set(rows.map(r=>r.sitting+"/"+r.numer_glosowania)).size!==count)throw Error("Niespójna historia");
+  return rows;
+}
+// Public roll calls only. Coalesce parallel reads when visiting profiles from the comparison.
+const histories=new Map<number,{expires:number;data:ReturnType<typeof loadHistory>}>();
+function fetchPoselGlosowania(id:number) {
+ const hit=histories.get(id);
+ if(hit&&hit.expires>Date.now())return hit.data;
+ if(histories.size>=8)histories.delete(histories.keys().next().value!);
+ const data=loadHistory(id);
+ histories.set(id,{data,expires:Date.now()+120000});
+ data.catch(()=>{if(histories.get(id)?.data===data)histories.delete(id)});
+ return data;
 }
 
 export async function fetchMpProfileBundleFromDb(

@@ -14,13 +14,13 @@ const nativeFetch=globalThis.fetch;
 const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Warsaw"}).format(new Date());
 const bill={id:1,numer_druku:"30",tytul_oficjalny:"Rządowy projekt ustawy o edukacji",data_wplywu:today,etap_legislacyjny:"sejm",tagi:["Edukacja"],liczba_obserwujacych:10,ai_w_skrocie:"Tekst testowy druku.",zaktualizowano_at:today};
 const people=["Jan Przykład","Anna Testowa"].map((imie_nazwisko,i)=>({id:i+1,imie_nazwisko,imie:imie_nazwisko.split(" ")[0],nazwisko:imie_nazwisko.split(" ")[1],partia:"KL",okreg_numer:39,okreg_wyborczy:"Poznań",aktywny:true}));
-const vote={title:"Projekt ustawy (druk nr 30)",topic:"Głosowanie nad całością projektu ustawy",sitting:3,votingNumber:4,date:today,yes:210,no:190,abstain:60,notParticipating:0,majorityVotes:231,kind:"ELECTRONIC",votes:people.map(p=>({MP:p.id,club:"KL",vote:"YES"}))};
+const vote={title:"Projekt ustawy (druk nr 30)",topic:"głosowanie nad całością projektu.",sitting:3,votingNumber:4,date:today,yes:210,no:190,abstain:60,notParticipating:0,majorityVotes:231,kind:"ELECTRONIC",votes:Array.from({length:460},(_,i)=>({MP:i+1,club:"KL",vote:i<210?"YES":i<400?"NO":"ABSTAIN"}))};
 const tables={
   ustawy:[bill],poslowie:people,
   posel_frekwencja:[{frekwencja_procent:90,total_glosowan:10,uczestniczyl_w:9,zaktualizowano_at:today}],
   glosowania:[{id:1,sitting:3,numer_glosowania:4,tytul:vote.title,temat:vote.topic,ustawa_id:1,data_glosowania:today,za:210,przeciw:190,wstrzymalo_sie:60,nieobecni:0}],
   posel_glosowania:[{sitting:3,numer_glosowania:4,tytul:vote.title,temat:vote.topic,glos:"YES",zgodnosc_klubowa:true,data:today}],
-  glosy_poslow:people.map(p=>({posel_id:p.id,klub:"KL",glos:"ZA",poslowie:p})),
+  glosy_poslow:Array.from({length:460},(_,i)=>({posel_id:i+1,klub:"KL",glos:i<210?"ZA":i<400?"PRZECIW":"WSTRZYMAL_SIE",poslowie:people[i]??{id:i+1,imie_nazwisko:"Poseł "+(i+1)}})),
   posiedzenia:[{id:"s",numer:3,tytul:"Posiedzenie",data_rozpoczecia:today,data_zakonczenia:today}]
 };
 const sitting={number:3,title:"Posiedzenie testowe",dates:[today],current:true};
@@ -82,8 +82,8 @@ try{
     ["/ustawy/1/glosowanie","Głosowanie"],["/poslowie","Przykład"],["/poslowie/1","Przykład"],
     ["/porownaj?id=1&id=2","Testowa","100% zgodności"],
     ["/porownaj?id=1&id=2&widok=rozne","Historia (0)"],
-    ["/kompas","Twój kompas","Szybki kompas","Projekt 1 z 1"],["/szukaj?q=edukacji","Edukacji"],
-    ["/obrady","Obrady"],["/glosowania","Głosowania"],["/glosowania/3/4","NIE PRZYJĘTO","231","460 miejsc"],
+    ["/kompas","Twój kompas","Szybki kompas","Projekt 1 z 1","Gdybyś był posłem"],["/poglady","Poznaj swoje poglądy","Szczególnie ważne"],["/quiz","Quiz tygodnia","Pytanie 1 z 1"],["/szukaj?q=edukacji","Edukacji"],
+    ["/obrady","Obrady"],["/glosowania","Głosowania"],["/glosowania/3/4","NIE PRZYJĘTO","231","460 miejsc","Symulator większości","Całość ustawy"],
     ["/glosowania/3/5","Głosowanie na listę","Opcja testowa","77"],
     ["/glosowania/3/6","Brak spójnych danych"],
     ["/glosowania/archiwum?q=ustawy","Wyniki z API Sejmu","Nie przyjęto"],

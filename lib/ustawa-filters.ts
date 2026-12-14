@@ -1,3 +1,4 @@
+import {matchesDocument} from "./documents";
 import { dayInWarsaw, daysAgo } from "@/lib/civic";
 import {
   detectImpactAreas,
@@ -176,7 +177,7 @@ export function parseUstawyFilters(params: RawSearchParams): UstawyFilters {
     specjalne: parseSpecialFilter(firstValue(params.specjalne).slice(0, 40)),
     sort: parseSortOrder(firstValue(params.sort)),
     limit:
-      Number.isInteger(limit) && limit >= USTAWY_PAGE_SIZE && limit <= 600
+      Number.isInteger(limit) && limit >= USTAWY_PAGE_SIZE && limit <= 10000
         ? limit
         : USTAWY_PAGE_SIZE,
   };
@@ -259,7 +260,7 @@ export function getUstawyEmptyCopy(filters: UstawyFilters): UstawyEmptyCopy {
     return {
       title: "Brak ustaw w zamrażarce",
       description:
-        "Wygląda na to, że Marszałek Sejmu pracuje na pełnych obrotach i żaden projekt nie czeka w kolejce.",
+        "Brak dopasowań w zapisanych danych.",
       tone: "zamrazarka",
     };
   }
@@ -268,7 +269,7 @@ export function getUstawyEmptyCopy(filters: UstawyFilters): UstawyEmptyCopy {
     return {
       title: "Brak zawetowanych ustaw",
       description:
-        "Prezydent nie zawetował w tej kadencji żadnego z wyświetlanych projektów.",
+        "Brak potwierdzonego weta w przefiltrowanych danych.",
       tone: "zawetowane",
     };
   }
@@ -281,16 +282,10 @@ export function getUstawyEmptyCopy(filters: UstawyFilters): UstawyEmptyCopy {
 }
 
 function matchesSearch(row: UstawyFacetRow, query: string): boolean {
-  const phrase = query.trim().toLowerCase();
-
-  if (!phrase) {
-    return true;
-  }
-
-  return (
-    row.tytul_oficjalny.toLowerCase().includes(phrase) ||
-    row.numer_druku.toLowerCase().includes(phrase)
-  );
+  return matchesDocument(row.tytul_oficjalny,row.numer_druku,query);
+}
+export function fitsFilters(row:UstawyFacetRow,filters:UstawyFilters){
+ return matchesSearch(row,filters.q)&&matchesFacetFilters(row,filters);
 }
 
 function isInFreezer(row: UstawyFacetRow, cutoff: string): boolean {

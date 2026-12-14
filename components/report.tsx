@@ -18,6 +18,6 @@ export default function Report({path}:{path:string}){
  return done?<p role="status">Dziękujemy. Zgłoszenie zostało zapisane.</p>:<form className="panel stack" onSubmit={send}>
     <p>Strona {path}</p><textarea required minLength={8} maxLength={1800} rows={6} value={opis} onChange={e=>change(e.target.value)} aria-label="Opis błędu" className="field" placeholder="Co wymaga poprawy?"/>
     <button disabled={busy} className="action primary">{busy?"Wysyłanie…":"Wyślij zgłoszenie"}</button>
-    {error&&<><p role="alert">{error}</p><div className="hrow"><Link className="link" href="/login">Logowanie</Link><a className="action" download="sejmon-zgloszenie.txt" href={"data:text/plain;charset=utf-8,"+encodeURIComponent(path+"\n"+opis)}>Pobierz kopię</a></div></>}
+    {error&&<><p role="alert">{error}</p><div className="hrow">{error.includes("zaloguj")&&<Link className="link" href="/login">Logowanie</Link>}<a className="action" download="sejmon-zgloszenie.txt" href={"data:text/plain;charset=utf-8,"+encodeURIComponent(path+"\n"+opis)}>Pobierz kopię</a></div></>}
  </form>
 }

@@ -1,3 +1,10 @@
+import {getBrief} from "@/lib/briefs";
+import {ReadingSwitch,Reading} from "@/components/reading";
+import {extractDrukNumbers} from "@/lib/glosowania";
+import {isBill,topicName,documentKind} from "@/lib/documents";
+import {supabaseAdmin as db} from "@/lib/supabase-admin";
+import {voteMeaning} from "@/lib/civic";
+import {VotingLab} from "@/components/voting-lab";
 import Link from "next/link";
 import {VotingHall} from "@/components/voting-hall";
 import {votingThreshold,voteKind,validTally} from "@/lib/civic";
@@ -189,7 +196,7 @@ function FetchError({ message }: { message: string }) {
   );
 }
 
-function VotingBody({
+async function VotingBody({
   sitting,
   votingNumber,
   details,
@@ -213,6 +220,10 @@ function VotingBody({
       </> : <p>Brak spójnych danych o głosach za, przeciw i wstrzymujących się.</p>}
       <a className="link" href={sejm+"/votings/"+sitting+"/"+votingNumber+"/pdf"}>Zobacz oficjalny wynik ↗</a></section>
   }
+  const kind=voteKind({tytul:details.title||"",temat:details.topic||details.description||null});
+  const numbers=extractDrukNumbers(details.title).slice(0,25);
+  const links=numbers.length?(await db.from("ustawy").select("id,numer_druku,tytul_oficjalny").in("numer_druku",numbers)).data??[]:[];
+  const projects=links.filter(l=>isBill(l.tytul_oficjalny));
   const yes = details.yes;
   const no = details.no ?? 0;
   const abstain = details.abstain ?? 0;
@@ -222,6 +233,7 @@ function VotingBody({
     clubs.reduce((sum, row) => sum + row.absent, 0);
   const outcome = resolveVotingOutcome(details);
   const heading = details.topic || details.title || "Głosowanie";
+  const subject=projects.length===1 ? getBrief(projects[0])?.title||topicName(projects[0].tytul_oficjalny) : heading;
 
   return (
     <>
@@ -229,9 +241,11 @@ function VotingBody({
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
           Posiedzenie nr {sitting}, głosowanie nr {votingNumber}
         </p>
-        <h1 className="mt-2 text-xl font-bold leading-snug">{heading}</h1>
+        <div className="mt-3 mb-4 flex"><ReadingSwitch/></div>
+        <h1 className="mt-2 text-xl font-bold leading-snug"><Reading brief={subject} detail={details.title || heading}/></h1>
+        <Reading brief={projects.length===1?<p className="muted">{heading}</p>:null} detail={null}/>
         {details.topic && details.title && details.topic !== details.title ? (
-          <p className="mt-2 text-sm leading-relaxed text-white/60">{details.title}</p>
+          <Reading brief={<details className="muted mt-2"><summary>Pełny punkt obrad</summary><p>{details.title}</p></details>} detail={<p className="muted mt-2">{heading}</p>}/>
         ) : null}
         {details.date ? (
           <p className="mt-2 text-xs text-white/45">{formatVoteDate(details.date)}</p>
@@ -242,10 +256,10 @@ function VotingBody({
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
           Wynik Sejmu
         </h2>
-        <p>{voteKind({tytul:details.title||"",temat:details.topic||details.description||null})}</p>
+        <p>{kind}</p>
         <OutcomeBanner outcome={outcome} />
-        {votingThreshold(details)!=null && <p className="muted">Próg przyjęcia · {votingThreshold(details)} głosów za</p>}
-        <p className="muted">Wynik dotyczy przedmiotu tego głosowania. Głos za odrzuceniem projektu oznacza poparcie jego odrzucenia.</p>
+        {votingThreshold(details)!=null && <p className="muted">{details.majorityType==="SIMPLE_MAJORITY"?"Przy podanej liczbie głosów przeciw":"Próg przyjęcia"} · {votingThreshold(details)} za</p>}
+        <p className="muted">{voteMeaning(kind,outcome.outcome==="inconclusive"?null:outcome.outcome==="passed")}</p>
         {details.notParticipating == null && (details.votes?.length ?? 0) < 460
           ? <p>Za {yes} · Przeciw {no} · Wstrzymało się {abstain} · Brak danych o niegłosujących</p>
           : <><VoteStack yes={yes} no={no} abstain={abstain} absent={absent} size="lg" />
@@ -254,8 +268,9 @@ function VotingBody({
           ? <p className="muted">Lista imienna jest niepełna. Sala i kluby obejmują tylko dostępne wpisy.</p> : null}
       </section>
 
-      <div className="hrow"><Save item={{title:heading,href:"/glosowania/"+sitting+"/"+votingNumber,subtitle:"Głosowanie "+sitting+"/"+votingNumber}}/><a className="link" href={sejm+"/votings/"+sitting+"/"+votingNumber+"/pdf"} target="_blank" rel="noreferrer">Oficjalny wynik ↗</a></div>
-      {details.votes?.length && details.kind!=="ON_LIST" ? <VotingHall votes={details.votes}/> : null}
+      <div className="hrow">{!!details.votes?.length&&details.kind!=="ON_LIST"&&<a href="#symulator" className="action">Symulator większości ↓</a>}<Save item={{title:subject,href:"/glosowania/"+sitting+"/"+votingNumber,subtitle:"Głosowanie "+sitting+"/"+votingNumber}}/><a className="link" href={sejm+"/votings/"+sitting+"/"+votingNumber+"/pdf"} target="_blank" rel="noreferrer">Oficjalny wynik ↗</a></div>
+      {!!links.length&&<div className="hrow">{links.map(l=><Link className="action" key={l.id} href={"/ustawy/"+l.id}>{documentKind(l.tytul_oficjalny)} · {l.numer_druku} →</Link>)}</div>}
+      {details.votes?.length && details.kind!=="ON_LIST" ? <><VotingHall votes={details.votes}/><VotingLab key={sitting+"/"+votingNumber} votes={details.votes} type={details.majorityType} actual={{yes,no,abstain}} threshold={votingThreshold(details)}/></> : null}
       <section className="flex flex-col gap-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
           Rozkład na kluby

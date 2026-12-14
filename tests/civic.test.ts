@@ -1,3 +1,11 @@
+import {mainPrintPdf} from "../lib/print-pdf";
+import {checkedSummary,getBrief} from "../lib/briefs";
+import {completeBallots} from "../lib/compass";
+import {documentKind,isBill,matchesDocument,publicDescription,topicName} from "../lib/documents";
+import {dilemmas,valuesResult} from "../lib/values";
+import {simulate,outliers} from "../lib/lab";
+import {stageFor} from "../lib/process";
+import {voteMeaning} from "../lib/civic";
 import test from "node:test";
 import {freezerCutoffIsoDate} from "../lib/ustawa-filters";
 import assert from "node:assert/strict";
@@ -172,4 +180,93 @@ test("Monitor stosuje polskie znaki, jeden alert na etap i pomija przyszłe daty
   assert.equal(match("sejm").length,1);
   assert.notEqual(match("sejm")[0].key,match("senat")[0].key);
   assert.equal(match("sejm","2026-05-05").length,0);
+});
+
+
+test("Krótki temat 71/145 rozpoznaje projekt ustawy po punkcie porządku obrad",()=>{
+ const agenda={tytul:"Pkt. 5 Sprawozdanie Komisji o poselskim projekcie ustawy zmieniającej ustawę o zmianie ustawy o ochronie zabytków (druki nr 3413 i 3442) - trzecie czytanie",temat:"głosowanie nad całością projektu."};
+ assert.equal(voteKind(agenda),"Całość ustawy");
+ for(const tytul of ["Wybrany projekt","Poselski projekt uchwały","O projektach ustaw","O projekcie ustawy i projekcie ustawy","Sprawozdanie o projekcie uchwały"]){
+   assert.equal(voteKind({...agenda,tytul}),"Inne głosowanie");
+ }
+ assert.equal(voteKind({...agenda,temat:"poprawka 3"}),"Poprawka lub wniosek");
+ assert.equal(voteKind({...agenda,temat:"wnioski mniejszości nr 2, 4 i 6"}),"Poprawka lub wniosek");
+ assert.doesNotMatch(voteMeaning("Całość ustawy",true),/odrzuc/);
+ assert.match(voteMeaning("Wniosek o odrzucenie",true),/odrzucenia/);
+});
+test("Dodatkowe druki nie dostają osobnej sondy",()=>{
+ assert.equal(documentKind("Sprawozdanie Komisji o projekcie ustawy"),"Sprawozdanie");
+ assert.equal(isBill("Dodatkowe sprawozdanie komisji. Projekt ustawy"),false);
+ assert.equal(isBill("Autopoprawka do projektu ustawy"),false);
+ assert.equal(isBill("Poselski projekt uchwały w sprawie ustawy"),false);
+ assert.equal(isBill("Przedstawiony przez Prezydenta RP projekt ustawy o podatku"),true);
+});
+test("Wyszukiwanie odróżnia druk od nazwy świadczenia",()=>{
+ assert.ok(matchesDocument("O świadczeniach zdrowotnych","3000","swiadczenia"));
+ assert.ok(matchesDocument("O świadczeniach zdrowotnych","3000","świadczenia"));
+ assert.ok(matchesDocument("O świadczeniu wychowawczym","32","800+"));
+ assert.ok(!matchesDocument("Kodeks karny","2800","800+"));
+ assert.ok(!matchesDocument("Kodeks karny","2800","druk nr 800"));
+ assert.ok(matchesDocument("Kodeks karny","800","druk nr 800"));
+});
+test("Opis publiczny, nazwa i etap z procesu",()=>{
+ assert.equal(publicDescription("  <p>projekt dotyczy   mediacji</p>"),"Projekt dotyczy mediacji");
+ assert.equal(topicName("Rządowy projekt ustawy o mediatorach sądowych"),"Mediacje sądowe i rejestr mediatorów");
+ assert.equal(stageFor(null,"komisje"),"komisje");
+ assert.equal(stageFor({stages:[{stageName:"Przekazano Prezydentowi"}]},"sejm"),"prezydent");
+});
+test("Równy udział tematów i zmienna kolejność odpowiedzi",()=>{
+ assert.equal(dilemmas.length,20);
+ for(let i=0;i<5;i++){
+ const selected=dilemmas.filter(d=>d.axis===i);
+ assert.equal(selected.length,4);
+ assert.equal(selected.filter(d=>d.reverse).length,2);
+ }
+});
+test("Wagi, neutralność, brak odpowiedzi i mała próba w profilu",()=>{
+ const left={important:false,vote:-1} as const,right={important:false,vote:1} as const;
+ assert.equal(valuesResult({0:left,5:{important:true,vote:null}})[0].position,null);
+ assert.equal(valuesResult({0:left,5:right})[0].position,50);
+ assert.equal(valuesResult({0:left,5:{...right,important:true}})[0].position,67);
+ assert.equal(valuesResult({0:left,5:{vote:0,important:false}})[0].position,25);
+});
+test("Symulator zachowuje frekwencję i przelicza progi",()=>{
+ const votes=Array.from({length:460},(_,MP)=>({MP,club:MP<150?"A":"B",vote:MP<160?"YES":MP<290?"NO":MP<310?"ABSTAIN":"ABSENT"}));
+ const base=simulate(votes,{},"SIMPLE_MAJORITY");
+ assert.equal(base.passed,true);
+ const next=simulate(votes,{A:"NO"},"SIMPLE_MAJORITY");
+ assert.equal(next.passed,false);
+ assert.equal(next.yes+next.no+next.abstain,310);
+ assert.equal(simulate(votes,{B:"YES"},"ABSOLUTE_MAJORITY").threshold,156);
+ assert.equal(simulate(votes,{},"UNKNOWN").passed,null);
+ assert.equal(votes[0].vote,"YES");
+});
+test("Rozbieżności wymagają ponad połowy głosów w klubie",()=>{
+ const group=(votes:string[],club="K")=>votes.map((vote,MP)=>({MP,vote,club}));
+ assert.deepEqual(outliers(group(["NO","YES","YES","ABSTAIN"])),[]);
+ assert.deepEqual(outliers(group(["YES","NO","NO"],"niez.")),[]);
+ assert.equal(outliers(group(["NO","YES","YES","ABSENT"]))[0].different.length,1);
+});
+
+test("Budżet – wybór głównego dokumentu zamiast pierwszego załącznika",()=>{
+  const main="3150-ustawa i załączniki do ustawy.pdf";
+  const attachments=["3150-ustawa.docx","3150-trzyletni plan limitu mianowań urzędników.pdf","3150-uzasadnienie.pdf",main];
+  assert.equal(mainPrintPdf({number:"3150",attachments}),main);
+  assert.equal(mainPrintPdf({number:"3150",attachments:attachments.slice(0,3)}),null);
+  assert.equal(mainPrintPdf({number:"3150",attachments:[...attachments,"3150.pdf"]}),"3150.pdf");
+});
+test("Skrót wiążemy z tytułem i numerem druku, wadliwe stare streszczenie jest pomijane",()=>{
+  const bill={numer_druku:"3150",tytul_oficjalny:"Rządowy projekt ustawy budżetowej na rok 2027",ai_w_skrocie:"Państwo utrzyma **500 mianowań** rocznie."};
+  assert.match(getBrief(bill)?.summary||"",/dochodów i wydatków/);
+  assert.equal(getBrief({...bill,tytul_oficjalny:"Inna sprawa"}),null);
+  assert.equal(checkedSummary(bill).ai_w_skrocie,null);
+  assert.equal(checkedSummary({...bill,ai_w_skrocie:"Plan dochodów"}).ai_w_skrocie,"Plan dochodów");
+});
+test("Niepełna lista imienna i duplikaty nie zasilają kompasu",()=>{
+  const v={za:233,przeciw:195,wstrzymalo_sie:6};
+  const votes=Array.from({length:434},(_,id)=>({id,name:"Poseł "+id,club:null,vote:id<233?"ZA":id<428?"PRZECIW":"WSTRZYMAL_SIE"}));
+  assert.equal(completeBallots(v,votes),true);
+  assert.equal(completeBallots(v,votes.slice(1)),false);
+  assert.equal(completeBallots(v,[votes[1],...votes.slice(1)]),false);
+  assert.equal(completeBallots({...v,za:232},votes),false);
 });

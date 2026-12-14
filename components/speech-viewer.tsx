@@ -159,6 +159,11 @@ export default function SpeechViewer({
         <VideoFallback href={openUrl} />
       )}
 
+      {!!details?.paragraphs.length&&<details className="panel"><summary>Fragmenty wystąpienia</summary>
+        <p className="muted mt-2">Pierwsze trzy dłuższe fragmenty stenogramu w kolejności wystąpienia. Wybierz fragment, aby sprawdzić kontekst.</p>
+        <div className="stack mt-3">{details.paragraphs.map((text,index)=>({text,index})).filter(p=>p.text.length>=80).slice(0,3).map(p=>
+          <a className="dossier" key={p.index} href={"#akapit-"+p.index} onClick={()=>search("")}>{p.text.slice(0,240)}{p.text.length>240?"…":""} →</a>)}
+          {!details.paragraphs.some(p=>p.length>=80)&&<p>Krótki stenogram znajdziesz poniżej.</p>}</div></details>}
       <section className="rounded-3xl border border-white/10 bg-navy-800/70 p-5">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
           Stenogram
@@ -176,7 +181,7 @@ export default function SpeechViewer({
             <input className="field" placeholder="Szukaj w stenogramie" aria-label="Szukaj w stenogramie" value={filter} onChange={e=>search(e.target.value)}/>
             {!!filter&&<p aria-live="polite">Pasujące akapity · {paragraphs.length}</p>}
             {paragraphs.map((paragraph, index) => (
-              <p key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
+              <p id={!filter?"akapit-"+index:undefined} key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
             ))}
           </div>
         )}

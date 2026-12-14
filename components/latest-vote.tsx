@@ -27,6 +27,6 @@ export async function LatestVote(){
       <span key={i}><i style={{background:fills[i]}}/>{["Za","Przeciw","Wstrz.","Bez głosu"][i]} <b>{n??"—"}</b></span>)}</div>
     <strong>{shortenTitle(v.tytul,115)}</strong>
     <span className="muted">{voteKind(v)} · Ostatnie w bazie powiązane z drukiem</span>
-    <span className="link">Sprawdź głosy posłów →</span>
+    <span className="link">Sprawdź głosy posłów →</span><small className="muted">Na karcie znajdziesz też symulator większości.</small>
   </Link>
 }

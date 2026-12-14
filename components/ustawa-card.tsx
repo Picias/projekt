@@ -1,4 +1,6 @@
 "use client";
+import {getBrief} from "@/lib/briefs";
+import {usePrefs} from "@/lib/preferences";
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -20,13 +22,14 @@ type UstawaCardProps = {
     Ustawa,
     "id" | "numer_druku" | "tytul_oficjalny" | "autor" | "data_wplywu" | "etap_legislacyjny"
   > &
-    Partial<Pick<Ustawa, "tagi">>;
+    Partial<Pick<Ustawa, "tagi"|"zaktualizowano_at">>;
 };
 
 export default function UstawaCard({ ustawa }: UstawaCardProps) {
   const activeIndex = resolveStageIndex(ustawa.etap_legislacyjny);
   const stageLabel = getStageLabel(ustawa.etap_legislacyjny);
-  const title = shortenTitle(plainTitle(ustawa.tytul_oficjalny), 140);
+  const [p]=usePrefs();
+  const title = p.detailed?ustawa.tytul_oficjalny:getBrief(ustawa)?.title||shortenTitle(plainTitle(ustawa.tytul_oficjalny), 140);
 
   return (
     <article className="law-card">
@@ -49,7 +52,7 @@ export default function UstawaCard({ ustawa }: UstawaCardProps) {
 
             <h3 className={`mt-2 ${titleSizeClass(title, "compact")}`}>{title}</h3>
 
-            <ImpactChips source={ustawa} className="mt-2.5" />
+            {p.detailed?<p className="muted mt-2">Kopia · {ustawa.zaktualizowano_at?.slice(0,10)||"brak daty odświeżenia"}</p>:<ImpactChips source={ustawa} className="mt-2.5" />}
 
             <p className="mt-2 text-sm text-white/70">{ustawa.autor ?? "Autor nieokreślony"}</p>
           </div>
