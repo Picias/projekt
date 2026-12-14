@@ -19,9 +19,13 @@ export function processStage(p:Process) {
   const stages=flattenStages(p.stages ?? []);
   for (const stage of [...stages].reverse()){
     const s=[stage.stageType,stage.stageName].join(" ").toLowerCase();
+    if(stage.stageType==="End" && stage.stageName?.trim().toLowerCase()==="odrzucono")return "odrzucona";
     // Komentarz może opisywać cudzy wniosek lub wcześniejszą decyzję.
     if (/senate_?position_?consideration|rozpatrzenie.*(?:uchwały|poprawek|stanowiska) senatu/.test(s)) return "sejm";
-    if (/senate_?position|przekazan.*senat/.test(s)) return "senat";
+    if (/senate_?position|przekazan.*senat/.test(s)) {
+      if(stage.children?.some(child=>child.stageType==="Referral"))return "sejm";
+      return "senat";
+    }
     if (/wycofa|withdrawal/.test(s)) return "wycofana";
     if (/veto|weto|odm[oó]w[aiy].*podpis|wniosek prezydenta.*ponowne/.test(s)) return "weto";
     if (/podpisano|podpisanie ustawy|prezydent podpisał|president_?signature/.test(s)) return "podpisana";

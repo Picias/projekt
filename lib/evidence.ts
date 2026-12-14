@@ -23,6 +23,47 @@ export const modes = {
 };
 export type Mode=keyof typeof modes;
 const clean=(s:string)=>s.replace(/\s+/g," ").trim();
+
+// Model wybiera identyfikator. Cytat i numer strony odczytujemy z oryginalnego PDF.
+export function sourcePassages(docs:DocumentPages[]){
+  let id=0;
+  return docs.flatMap((doc,source)=>doc.pages.flatMap(({num,text})=>{
+    const parts=[];
+    let remaining=clean(text);
+    while(remaining.length>=12){
+      let end=remaining.length;
+      if(end>280){
+        const head=remaining.slice(0,280);
+        const stop=head.lastIndexOf(". ");
+        end=stop>=90?stop+1:head.lastIndexOf(" ");
+        if(end<90)end=280;
+      }
+      parts.push({id:++id,source,page:num,quote:remaining.slice(0,end)});
+      remaining=remaining.slice(end).trimStart();
+    }
+    return parts;
+  }));
+}
+
+export function evidenceFromPassages(raw:unknown, docs:DocumentPages[], mode:Mode, passages:ReturnType<typeof sourcePassages>){
+  if(!Array.isArray(raw))return [];
+  return citedItems(raw.flatMap(item=>{
+    const p=Number.isInteger(item?.id)?passages[item.id-1]:undefined;
+    return p&&item.id===p.id?[{...p,section:item.section,text:item.text}]:[];
+  }),docs,mode);
+}
+
+// Awaryjnie pokaż fragmenty odpowiadające słowom pytania, bez interpretacji modelu.
+export function matchingPassages(question:string,docs:DocumentPages[],passages:ReturnType<typeof sourcePassages>){
+  const words=(s:string)=>s.toLocaleLowerCase("pl").match(/[\p{L}\d]+/gu)??[];
+  const terms=[...new Set(words(question).filter(w=>w.length>=5&&!/^(które|jakie|który|jakiego|projekt|ustaw|stron|zgodnie|podaj|druk|przepis|dotycz|zmian)/.test(w)).map(w=>w.slice(0,6)))];
+  if(!terms.length)return [];
+  const matches=passages.map(p=>{
+    const tokens=words(p.quote);
+    return {p,score:terms.filter(t=>tokens.some(w=>w.startsWith(t))).length};
+  }).filter(m=>m.score>=Math.min(2,terms.length)).sort((a,b)=>b.score-a.score).slice(0,2);
+  return matches.map(({p})=>({number:docs[p.source].number,page:p.page,quote:p.quote,url:docs[p.source].url+"#page="+p.page}));
+}
 export function citedItems(raw:unknown, docs:DocumentPages[], mode:Mode): Evidence[]{
   if(!Array.isArray(raw))return [];
   const items:Evidence[]=[];

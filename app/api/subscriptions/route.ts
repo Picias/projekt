@@ -75,6 +75,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase
       .from("subscriptions")
       .select("id")
+      .eq("user_id",userId)
       .eq("target_type", target.targetType)
       .eq("target_id", target.targetId)
       .maybeSingle();
@@ -102,6 +103,7 @@ export async function GET(request: Request) {
   const { data, error } = await supabase
     .from("subscriptions")
     .select("target_type, target_id")
+    .eq("user_id",userId)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -197,6 +199,7 @@ export async function DELETE(request: Request) {
     const { error } = await supabase
       .from("subscriptions")
       .delete()
+      .eq("user_id",userId)
       .eq("target_type", target.targetType)
       .eq("target_id", target.targetId);
 

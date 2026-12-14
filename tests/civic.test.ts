@@ -17,12 +17,29 @@ import {getStageLabel} from "../lib/ustawa";
 import {findDistricts} from "../lib/districts";
 import {compareRecords,recentParticipation} from "../lib/comparison";
 import {matchingBills} from "../lib/monitor";
-import {documentPair,citedItems} from "../lib/evidence";
+import {documentPair,citedItems,sourcePassages,evidenceFromPassages,matchingPassages} from "../lib/evidence";
 import {compareVotes} from "../lib/compass";
 import {positions} from "../components/hall";
 import type {Glosowanie} from "../lib/glosowania";
 
 const counts={yes:210,no:190,abstain:60};
+test("Numer fragmentu wskazuje dokładny tekst z PDF i właściwą stronę",()=>{
+  const docs=[{number:"2126",url:"https://example.test/2126.pdf",truncated:false,pages:[{num:3,text:"Projekt ustawy dotyczy referendum lokalnego. ".repeat(12)}]}];
+  const passages=sourcePassages(docs);
+  assert.ok(passages.length>1);
+  const item={id:1,section:"odpowiedz",text:"Opis projektu.",quote:"wymyślony cytat",page:14};
+  const answer=evidenceFromPassages([item,{...item,id:500}],docs,"pytanie",passages);
+  assert.equal(answer.length,1);
+  assert.equal(answer[0].quote,passages[0].quote);
+  assert.equal(answer[0].page,3);
+  assert.equal(matchingPassages("Jakiego referendum lokalnego dotyczy druk?",docs,passages)[0].page,3);
+  assert.deepEqual(matchingPassages("Czy zmienią się podatki?",docs,passages),[]);
+});
+test("Etap końcowy z rozstrzygnięciem odróżnia odrzucenie od samego wniosku",()=>{
+  assert.equal(processStage({stages:[{stageType:"End",stageName:"Odrzucono"}]}),"odrzucona");
+  assert.notEqual(processStage({stages:[{stageType:"Voting",stageName:"Odrzucono"}]}),"odrzucona");
+  assert.equal(processStage({stages:[{stageType:"SenatePosition",children:[{stageType:"Referral"}]},{stageType:"End",stageName:"Uchwalono"}]}),"sejm");
+});
 test("Zamrażarka przesuwa granicę o północy w Polsce",()=>{
   assert.equal(freezerCutoffIsoDate(new Date("2026-06-30T21:59:59Z")), "2026-01-01");
   assert.equal(freezerCutoffIsoDate(new Date("2026-06-30T22:00:00Z")), "2026-01-02");

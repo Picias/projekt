@@ -6,7 +6,7 @@ import {useState} from "react";
 import {sections,modes,type Evidence,type Mode} from "@/lib/evidence";
 
 const labels={zasady:"Przed i po",argumenty:"Argumenty",wersje:"Zmiany w pracach",pytanie:"Zadaj pytanie"};
-type Result={items?:Evidence[];truncated?:boolean;error?:string;question?:string};
+type Result={items?:Evidence[];excerpts?:Pick<Evidence,"number"|"page"|"quote"|"url">[];truncated?:boolean;error?:string;question?:string};
 export function AskBill({num,reports}:{num:string;reports:string[]}){
   const user=useAuthUser();
   const path=usePathname();
@@ -62,7 +62,12 @@ export function AskBill({num,reports}:{num:string;reports:string[]}){
         return <article key={s} className="stack"><b>{sections[s as keyof typeof sections]}</b>
           {entries?.length?entries.map((i,n)=><div className="stack" key={n}><p>{i.text}</p><blockquote className="muted">„{i.quote}”</blockquote><a className="link" href={i.url} target="_blank" rel="noreferrer">Druk {i.number} · strona {i.page} ↗</a></div>):<p className="muted">Brak potwierdzenia w przeanalizowanym tekście.</p>}
         </article>})}</div>
-      <small>Sprawdzamy obecność cytatu na stronie. Interpretacja modelu może być błędna.</small>
+      {!!answer.excerpts?.length&&<div className="stack">
+        <b>Fragmenty zawierające słowa z pytania</b>
+        <p>Nie udało się potwierdzić odpowiedzi AI. Te fragmenty wyszukaliśmy w dokumencie po słowach kluczowych.</p>
+        {answer.excerpts.map((p,i)=><div className="dossier" key={i}><blockquote>„{p.quote}”</blockquote><a className="link" href={p.url} target="_blank" rel="noreferrer">Druk {p.number} · strona {p.page} ↗</a></div>)}
+      </div>}
+      {!!answer.items?.length&&<small>Sprawdzamy obecność cytatu na stronie. Interpretacja modelu może być błędna.</small>}
     </>)}</div>
   </section>
 }

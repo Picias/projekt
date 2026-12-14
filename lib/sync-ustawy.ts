@@ -1,4 +1,5 @@
 import {mainPrintPdf} from "./print-pdf";
+import {isBill} from "./documents";
 import {
   fetchSejmJson,
   mapWithConcurrency,
@@ -148,7 +149,7 @@ async function fetchAllBillProcesses(): Promise<SejmProcessHeader[]> {
     }
 
     for (const process of batch) {
-      if (process.number && process.title && !seen.has(process.number)) {
+      if (process.number && process.title && isBill(process.title) && !seen.has(process.number)) {
         seen.add(process.number);
         all.push(process);
       }
